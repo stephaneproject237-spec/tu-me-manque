@@ -164,6 +164,8 @@ Deno.serve(async (req) => {
     }
     return json({ status: "bad_request" }, 400);
   } catch (e) {
+    // Visible dans Supabase > Edge Functions > abonnement > Logs, pour voir la vraie cause d'un paiement en échec.
+    console.error("abonnement error:", (e as Error).stack || e);
     return json({ status: "error", message: String((e as Error).message || e) }, 500);
   }
 });
