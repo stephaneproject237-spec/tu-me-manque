@@ -61,7 +61,7 @@ object RingtoneSetter {
                     values.put(MediaStore.Audio.Media.IS_PENDING, 0)
                     resolver.update(newUri, values, null, null)
                 }
-                RingtoneManager.setActiveDefaultRingtoneUri(ctx, RingtoneManager.TYPE_RINGTONE, newUri)
+                RingtoneManager.setActualDefaultRingtoneUri(ctx, RingtoneManager.TYPE_RINGTONE, newUri)
                 toast(ctx, "« ${t.title} » est maintenant ta sonnerie.")
             }.onFailure {
                 toast(ctx, "Impossible de définir cette sonnerie.")
