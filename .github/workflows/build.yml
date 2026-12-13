@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     paths-ignore:
+      - 'transfert/**'
+      - '.github/workflows/transfert.yml'
       - 'voice/**'
       - 'tools/voice-android.json'
       - '.github/workflows/voice.yml'
