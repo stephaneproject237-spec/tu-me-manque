@@ -90,6 +90,9 @@ def main():
     # Règles de confidentialité propres à Free tune (pas celles de « Tu me manques »)
     shutil.copy(os.path.join(ROOT, "tools", "confidentialite-casque.html"), os.path.join(OUT, "confidentialite.html"))
 
+    # Page d'envoi de l'appli « Transfert » (iPhone → Android par internet) : tu-me-manque.vercel.app/transfert/
+    shutil.copytree(os.path.join(ROOT, "transfert", "web"), os.path.join(OUT, "transfert"), dirs_exist_ok=True)
+
     # Sons, stickers et questions : copiés ici (pas seulement référencés via « ../ ») pour marcher même quand
     # l'hébergeur ne publie que web/casque/ (Vercel) et pas tout web/ (Netlify).
     shutil.copytree(os.path.join(W, "sounds"), os.path.join(OUT, "sounds"))

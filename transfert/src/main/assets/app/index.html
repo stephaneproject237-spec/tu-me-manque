@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transfert</title>
+<style>
+  :root { --bg:#0A0F1A; --card:#121A2B; --line:#1F2A40; --txt:#EAF1FF; --dim:#8D9BB5; --acc:#4FA8FF; --ok:#3DDC97; --err:#FF6B6B; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; background:var(--bg); color:var(--txt); font:16px/1.45 Roboto, "Segoe UI", sans-serif; }
+  body { padding:20px 16px 40px; max-width:900px; margin:0 auto; }
+  header { display:flex; align-items:center; gap:14px; }
+  .logo { width:52px; height:52px; border-radius:15px; background:linear-gradient(135deg,#1B4F8F,#0A1A33); display:grid; place-items:center; font-size:26px; }
+  h1 { font-size:24px; margin:0; }
+  .sub { color:var(--dim); font-size:14px; }
+  .tabs { display:flex; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:4px; margin:20px 0 6px; }
+  .tabs button { flex:1; border:0; background:transparent; color:var(--dim); padding:11px 4px; border-radius:10px; font-size:15px; font-weight:600; }
+  .tabs button.on { background:var(--acc); color:#fff; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:18px; margin:14px 0; }
+  .steps { display:flex; flex-wrap:wrap; gap:18px; justify-content:center; }
+  .step { flex:1 1 260px; text-align:center; }
+  .step h3 { margin:0 0 6px; font-size:16px; }
+  .step p { margin:0 0 12px; color:var(--dim); font-size:14px; }
+  .qr { width:220px; height:220px; border-radius:14px; background:#fff; padding:8px; }
+  .url { font-family:monospace; font-size:15px; margin-top:8px; word-break:break-all; }
+  .code { font-size:44px; letter-spacing:12px; font-weight:700; margin:6px 0; }
+  .btn { border:0; border-radius:13px; padding:13px 18px; font-size:16px; font-weight:600; color:#fff; background:var(--acc); }
+  .btn.ghost { background:transparent; border:1px solid var(--line); color:var(--txt); }
+  .msg { color:var(--dim); font-size:14px; margin-top:10px; text-align:center; }
+  .msg.err { color:var(--err); } .msg.ok { color:var(--ok); }
+  .row { display:flex; gap:12px; align-items:center; padding:11px 0; border-top:1px solid var(--line); }
+  .row:first-child { border-top:0; }
+  .ic { width:40px; height:40px; border-radius:11px; background:#1A2540; display:grid; place-items:center; font-size:19px; flex:none; }
+  .fm { flex:1; min-width:0; }
+  .fn { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .fs { font-size:12.5px; color:var(--dim); }
+  .bar { height:5px; background:#1A2540; border-radius:5px; margin-top:6px; overflow:hidden; }
+  .bar i { display:block; height:100%; width:0; background:var(--acc); transition:width .3s; }
+  .row.done .bar i { background:var(--ok); }
+  .head { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:6px; }
+  .head h2 { font-size:17px; margin:0; }
+  .foot { text-align:center; color:var(--dim); font-size:13px; margin-top:22px; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+  <header>
+    <div class="logo">⇄</div>
+    <div><h1>Transfert</h1><div class="sub">iPhone → Android · photos et vidéos en qualité d'origine</div></div>
+  </header>
+
+  <div class="tabs">
+    <button data-tab="wifi" class="on">Même Wi-Fi</button>
+    <button data-tab="hot">Partage</button>
+    <button data-tab="net">Internet</button>
+  </div>
+
+  <!-- Même Wi-Fi -->
+  <div class="card" id="tab-wifi">
+    <div class="steps">
+      <div class="step">
+        <h3>1. Même Wi-Fi</h3>
+        <p>Connecte l'iPhone au même Wi-Fi que ce téléphone.</p>
+        <h3>2. Scanne ce code</h3>
+        <p>Avec l'appareil photo de l'iPhone, puis ouvre le lien dans Safari.</p>
+        <img class="qr" id="qrWifi" alt="">
+        <div class="url" id="urlWifi"></div>
+      </div>
+    </div>
+    <div class="msg" id="msgWifi"></div>
+  </div>
+
+  <!-- Partage de connexion -->
+  <div class="card hidden" id="tab-hot">
+    <div id="hotStart" style="text-align:center">
+      <p class="sub" style="margin-top:0">Ce téléphone crée son propre réseau Wi-Fi : pas besoin de box ni d'internet, et c'est le plus rapide.</p>
+      <button class="btn" id="hotBtn">Créer le partage de connexion</button>
+    </div>
+    <div class="steps hidden" id="hotSteps">
+      <div class="step" id="hotStep1">
+        <h3>1. Rejoins le réseau</h3>
+        <p>Scanne avec l'appareil photo de l'iPhone et touche « Rejoindre ».</p>
+        <img class="qr" id="qrHot1" alt="">
+        <div class="url" id="hotCreds"></div>
+      </div>
+      <div class="step">
+        <h3>2. Ouvre la page d'envoi</h3>
+        <p>Scanne ce second code et ouvre le lien dans Safari.</p>
+        <img class="qr" id="qrHot2" alt="">
+        <div class="url" id="urlHot"></div>
+      </div>
+    </div>
+    <div class="msg" id="msgHot"></div>
+  </div>
+
+  <!-- Internet -->
+  <div class="card hidden" id="tab-net">
+    <div class="steps">
+      <div class="step">
+        <h3>Scanne avec l'iPhone</h3>
+        <p>Fonctionne à distance, avec internet des deux côtés (Wi-Fi ou données). Les fichiers passent directement d'un téléphone à l'autre quand c'est possible.</p>
+        <img class="qr" id="qrNet" alt="">
+        <div class="sub" style="margin-top:10px">ou va sur <b>tu-me-manque.vercel.app/transfert</b> et tape le code :</div>
+        <div class="code" id="netCode">······</div>
+      </div>
+    </div>
+    <div class="msg" id="msgNet">Préparation…</div>
+  </div>
+
+  <div class="card">
+    <div class="head">
+      <h2>Fichiers reçus</h2>
+      <div>
+        <button class="btn ghost" id="clearBtn" style="padding:8px 12px;font-size:14px">Effacer la liste</button>
+        <button class="btn" id="galBtn" style="padding:8px 12px;font-size:14px">Galerie</button>
+      </div>
+    </div>
+    <div id="files"><div class="sub">Rien pour l'instant.</div></div>
+  </div>
+
+  <div class="foot">
+    Enregistrés dans <b>DCIM › Transfert iPhone</b>, sans conversion ni compression.<br>
+    <span id="ver"></span> · <a href="#" id="quit" style="color:var(--dim)">Arrêter la réception</a>
+  </div>
+
+<script>
+(() => {
+  "use strict";
+  const SUPABASE_URL = "https://ahwxssgcwqzkxitpfvxy.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_Q8zNDzwWjXlnlazogk3k9A_YbmxI_qM";
+  const WEB_PAGE = "https://tu-me-manque.vercel.app/transfert/";
+  const N = window.Native || {};
+  const $ = (id) => document.getElementById(id);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const fmt = (n) => n >= 1e9 ? (n / 1e9).toFixed(2) + " Go" : n >= 1e6 ? (n / 1e6).toFixed(1) + " Mo" : Math.max(1, Math.round(n / 1e3)) + " Ko";
+  const qr = (img, text) => { img.src = "/qr?s=600&d=" + encodeURIComponent(text); };
+  const getJSON = async (u) => (await fetch(u, { cache: "no-store" })).json();
+  let port = location.port;
+
+  try { $("ver").textContent = "Version " + (N.version ? N.version() : ""); } catch (e) { /* ignoré */ }
+
+  // ---------- onglets ----------
+  let tab = "wifi";
+  document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => {
+    tab = b.dataset.tab;
+    document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b));
+    ["wifi", "hot", "net"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== tab));
+    if (tab === "net") startNet();
+  });
+
+  // ---------- adresses ----------
+  async function addresses() { try { const r = await getJSON("/addresses"); port = r.port; return r.list || []; } catch (e) { return []; } }
+  const isWlan = (a) => a.name === "wlan0";
+  const isHot = (a) => /^(ap|swlan|softap|wlan[1-9])/.test(a.name) || (a.name !== "wlan0" && /^192\.168\./.test(a.ip) && /\.1$/.test(a.ip));
+
+  let lastWifi = "";
+  async function refreshWifi() {
+    const list = await addresses();
+    const w = list.find(isWlan) || list.find((a) => /^(wlan|eth)/.test(a.name));
+    if (!w) {
+      $("qrWifi").classList.add("hidden"); $("urlWifi").textContent = "";
+      $("msgWifi").className = "msg err";
+      $("msgWifi").textContent = "Ce téléphone n'est connecté à aucun Wi-Fi. Connecte-le, ou utilise l'onglet « Partage ».";
+      lastWifi = ""; return;
+    }
+    const url = "http://" + w.ip + ":" + port + "/";
+    if (url !== lastWifi) { lastWifi = url; qr($("qrWifi"), url); $("urlWifi").textContent = url; }
+    $("qrWifi").classList.remove("hidden");
+    $("msgWifi").className = "msg"; $("msgWifi").textContent = "Laisse cette appli ouverte pendant l'envoi.";
+  }
+
+  // ---------- partage de connexion ----------
+  $("hotBtn").onclick = () => { $("msgHot").className = "msg"; $("msgHot").textContent = "Création du réseau…"; N.startHotspot && N.startHotspot(); };
+  const wifiEsc = (s) => String(s).replace(/([\\;,:"])/g, "\\$1");
+  window.onHotspot = async (r) => {
+    if (r.stopped) { $("hotSteps").classList.add("hidden"); $("hotStart").classList.remove("hidden"); $("msgHot").textContent = "Partage de connexion arrêté."; return; }
+    if (r.error) {
+      $("msgHot").className = "msg err"; $("msgHot").textContent = r.error;
+      if (!r.manual) return;
+      $("hotStep1").classList.add("hidden");
+    } else {
+      $("hotStep1").classList.remove("hidden");
+      qr($("qrHot1"), "WIFI:T:WPA;S:" + wifiEsc(r.ssid) + ";P:" + wifiEsc(r.pass) + ";;");
+      $("hotCreds").textContent = "Réseau : " + r.ssid + "\nMot de passe : " + r.pass;
+      $("hotCreds").style.whiteSpace = "pre-line";
+      $("msgHot").className = "msg ok"; $("msgHot").textContent = "Réseau créé. Laisse cette appli ouverte pendant l'envoi.";
+    }
+    $("hotStart").classList.add("hidden"); $("hotSteps").classList.remove("hidden");
+    // L'adresse du réseau créé apparaît après quelques secondes.
+    for (let i = 0; i < 30; i++) {
+      const list = await addresses();
+      const h = list.find(isHot);
+      if (h) { const url = "http://" + h.ip + ":" + port + "/"; qr($("qrHot2"), url); $("urlHot").textContent = url; return; }
+      $("urlHot").textContent = "Recherche de l'adresse…";
+      await sleep(1000);
+    }
+    $("urlHot").textContent = "Adresse introuvable : vérifie que le partage est bien allumé.";
+  };
+
+  // ---------- internet (WebRTC) ----------
+  let netStarted = false, sb = null, ch = null, pc = null, dc = null, peer = "", answer = null, lastOffer = "";
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  function netMsg(t, k) { $("msgNet").className = "msg " + (k || ""); $("msgNet").textContent = t; }
+  function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("pas d'internet")); document.head.appendChild(s); }); }
+  async function iceServers() {
+    const base = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
+    try {
+      const ctl = new AbortController(); setTimeout(() => ctl.abort(), 5000);
+      const r = await fetch(SUPABASE_URL + "/functions/v1/turn-transfert", { headers: { apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY }, signal: ctl.signal });
+      const j = await r.json();
+      const list = Array.isArray(j.iceServers) ? j.iceServers : (j.iceServers ? [j.iceServers] : []);
+      if (list.length) return list.concat(base);
+    } catch (e) { /* pas de relais */ }
+    return base;
+  }
+  function gathered(p, ms) {
+    return new Promise((res) => {
+      if (p.iceGatheringState === "complete") return res();
+      const t = setTimeout(res, ms);
+      p.addEventListener("icegatheringstatechange", () => { if (p.iceGatheringState === "complete") { clearTimeout(t); res(); } });
+    });
+  }
+
+  async function startNet() {
+    if (netStarted) return;
+    netStarted = true;
+    $("netCode").textContent = code;
+    qr($("qrNet"), WEB_PAGE + "#" + code);
+    try {
+      netMsg("Connexion au serveur…");
+      if (!window.supabase) await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2");
+      sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+      ch = sb.channel("transfert-" + code, { config: { broadcast: { self: false } } });
+      ch.on("broadcast", { event: "sig" }, ({ payload: m }) => { if (m && m.k === "offer") onOffer(m); });
+      await new Promise((res, rej) => ch.subscribe((s) => { if (s === "SUBSCRIBED") res(); else if (s === "CHANNEL_ERROR" || s === "TIMED_OUT") rej(new Error("serveur injoignable")); }));
+      netMsg("En attente de l'iPhone…");
+    } catch (e) { netStarted = false; netMsg("Pas d'internet : " + e.message + ". Réessaie en rouvrant l'onglet.", "err"); }
+  }
+
+  async function onOffer(m) {
+    // Même offre répétée par l'iPhone : on renvoie la même réponse.
+    if (m.sdp === lastOffer && answer) { ch.send({ type: "broadcast", event: "sig", payload: { k: "answer", to: m.from, sdp: answer } }); return; }
+    if (dc && dc.readyState === "open") return; // déjà occupé avec un iPhone
+    lastOffer = m.sdp; peer = m.from; answer = null;
+    try { pc && pc.close(); } catch (e) { /* ignoré */ }
+    netMsg("iPhone trouvé, connexion…");
+    pc = new RTCPeerConnection({ iceServers: await iceServers() });
+    pc.ondatachannel = (e) => setupChannel(e.channel);
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "failed") netMsg("Connexion impossible. Vérifie internet des deux côtés.", "err");
+    };
+    await pc.setRemoteDescription({ type: "offer", sdp: m.sdp });
+    await pc.setLocalDescription(await pc.createAnswer());
+    await gathered(pc, 5000);
+    answer = pc.localDescription.sdp;
+    ch.send({ type: "broadcast", event: "sig", payload: { k: "answer", to: peer, sdp: answer } });
+  }
+
+  function setupChannel(c) {
+    dc = c; dc.binaryType = "arraybuffer";
+    dc.onopen = () => netMsg("iPhone connecté ✓ — choisis les fichiers sur l'iPhone et touche « Envoyer ».", "ok");
+    dc.onclose = () => { netMsg("iPhone déconnecté. Il peut se reconnecter avec le même code.", "err"); answer = null; lastOffer = ""; };
+    let cur = null, chain = Promise.resolve();
+    const reply = (o) => { try { dc.readyState === "open" && dc.send(JSON.stringify(o)); } catch (e) { /* ignoré */ } };
+    const flush = (final) => {
+      const c2 = cur; if (!c2) return;
+      const parts = c2.parts, len = c2.len; c2.parts = []; c2.len = 0;
+      chain = chain.then(async () => {
+        try {
+          if (len > 0 || (final && c2.size === 0 && c2.off === 0)) {
+            const q = "id=" + encodeURIComponent(c2.id) + "&name=" + encodeURIComponent(c2.name) + "&size=" + c2.size +
+              "&type=" + encodeURIComponent(c2.type) + "&mtime=" + c2.mtime + "&off=" + c2.off;
+            const r = await (await fetch("/chunk?" + q, { method: "POST", body: new Blob(parts) })).json();
+            c2.off = r.written;
+          }
+          if (final) reply(c2.off >= c2.size ? { t: "saved", id: c2.id, off: c2.off } : { t: "fail", id: c2.id, off: c2.off, error: "fichier incomplet" });
+          else reply({ t: "ack", id: c2.id, off: c2.off });
+        } catch (e) { reply({ t: "fail", id: c2.id, off: c2.off, error: "enregistrement impossible" }); }
+      });
+    };
+    dc.onmessage = (e) => {
+      if (typeof e.data === "string") {
+        let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+        if (m.t === "file") cur = { id: m.id, name: m.name, size: m.size, type: m.type || "", mtime: m.mtime || 0, off: 0, parts: [], len: 0 };
+        else if (m.t === "end") flush(true);
+      } else if (cur) {
+        cur.parts.push(e.data); cur.len += e.data.byteLength;
+        if (cur.len >= (4 << 20)) flush(false);
+      }
+    };
+  }
+
+  // ---------- liste des fichiers reçus ----------
+  let prev = {};
+  async function refreshFiles() {
+    let r; try { r = await getJSON("/events"); } catch (e) { return; }
+    const files = r.files || [];
+    const box = $("files");
+    if (!files.length) { box.innerHTML = '<div class="sub">Rien pour l\'instant.</div>'; N.keepScreen && N.keepScreen(false); return; }
+    let html = "", active = false;
+    const now = Date.now();
+    for (const f of files) {
+      const pct = f.size ? Math.min(100, f.written * 100 / f.size) : 100;
+      const p = prev[f.id], speed = p && !f.done ? Math.max(0, (f.written - p.w) / ((now - p.t) / 1000)) : 0;
+      prev[f.id] = { w: f.written, t: now };
+      if (!f.done) active = true;
+      const info = f.error ? "Erreur : " + f.error : f.done ? fmt(f.size) + " · enregistré ✓" : fmt(f.written) + " / " + fmt(f.size) + (speed > 0 ? " · " + fmt(speed) + "/s" : "");
+      html += '<div class="row' + (f.done ? " done" : "") + '"><div class="ic">' + (f.video ? "🎬" : "🖼️") + '</div><div class="fm"><div class="fn">' +
+        f.name.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])) + '</div><div class="fs">' + info + '</div><div class="bar"><i style="width:' + pct.toFixed(1) + '%"></i></div></div></div>';
+    }
+    box.innerHTML = html;
+    N.keepScreen && N.keepScreen(active);
+  }
+  $("clearBtn").onclick = async () => { try { await fetch("/clear"); } catch (e) { /* ignoré */ } prev = {}; refreshFiles(); };
+  $("galBtn").onclick = () => N.openGallery && N.openGallery();
+  $("quit").onclick = (e) => { e.preventDefault(); N.quit && N.quit(); };
+
+  refreshWifi();
+  setInterval(() => { if (tab === "wifi") refreshWifi(); }, 4000);
+  setInterval(refreshFiles, 700);
+})();
+</script>
+</body>
+</html>

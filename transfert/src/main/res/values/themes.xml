@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="tr_fond">#0A0F1A</color>
+    <color name="tr_icone_fond">#0E2A4A</color>
+    <style name="Theme.Transfert" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/tr_fond</item>
+        <item name="android:statusBarColor">@color/tr_fond</item>
+        <item name="android:navigationBarColor">@color/tr_fond</item>
+    </style>
+</resources>

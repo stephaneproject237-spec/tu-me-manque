@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0A0F1A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Transfert vers Android</title>
+<style>
+  :root { --bg:#0A0F1A; --card:#121A2B; --line:#1F2A40; --txt:#EAF1FF; --dim:#8D9BB5; --acc:#4FA8FF; --ok:#3DDC97; --err:#FF6B6B; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; background:var(--bg); color:var(--txt); font:16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", Roboto, sans-serif; }
+  body { padding: max(18px, env(safe-area-inset-top)) 16px calc(110px + env(safe-area-inset-bottom)); }
+  h1 { font-size:26px; margin:6px 0 2px; letter-spacing:-.3px; }
+  .sub { color:var(--dim); font-size:14px; margin-bottom:16px; }
+  .pill { display:inline-flex; align-items:center; gap:8px; padding:7px 12px; border-radius:99px; background:var(--card); border:1px solid var(--line); font-size:14px; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--dim); }
+  .dot.ok { background:var(--ok); box-shadow:0 0 8px var(--ok); } .dot.wait { background:#FFC857; } .dot.err { background:var(--err); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:16px; margin:14px 0; }
+  .btn { display:block; width:100%; border:0; border-radius:14px; padding:15px; font-size:17px; font-weight:600; color:#fff; background:var(--acc); }
+  .btn.ghost { background:transparent; border:1px solid var(--line); color:var(--txt); }
+  .btn:disabled { opacity:.45; }
+  .tip { font-size:14px; color:var(--dim); }
+  .tip b { color:var(--txt); }
+  input.code { width:100%; font-size:30px; letter-spacing:10px; text-align:center; padding:12px; border-radius:14px; border:1px solid var(--line); background:#0D1422; color:var(--txt); }
+  .file { display:flex; gap:12px; align-items:center; padding:10px 0; border-top:1px solid var(--line); }
+  .file:first-child { border-top:0; }
+  .ic { width:38px; height:38px; border-radius:10px; background:#1A2540; display:grid; place-items:center; font-size:19px; flex:none; }
+  .fm { flex:1; min-width:0; }
+  .fn { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:15px; }
+  .fs { font-size:12.5px; color:var(--dim); }
+  .bar { height:5px; background:#1A2540; border-radius:5px; margin-top:6px; overflow:hidden; }
+  .bar i { display:block; height:100%; width:0; background:var(--acc); transition:width .25s; }
+  .file.done .bar i { background:var(--ok); }
+  .file.err .bar i { background:var(--err); }
+  .bottom { position:fixed; left:0; right:0; bottom:0; padding:12px 16px calc(12px + env(safe-area-inset-bottom)); background:linear-gradient(transparent, var(--bg) 30%); }
+  .total { text-align:center; font-size:13px; color:var(--dim); margin-bottom:8px; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+  <h1>Transfert vers Android</h1>
+  <div class="sub">Photos et vidéos envoyées <b>sans aucune perte de qualité</b> : les fichiers d'origine, octet pour octet.</div>
+  <div class="pill"><span class="dot wait" id="dot"></span><span id="state">Connexion…</span></div>
+
+  <div class="card hidden" id="codeCard">
+    <div class="tip" style="margin-bottom:10px">Tape le code affiché dans l'appli <b>Transfert</b> sur l'Android (onglet « Internet »).</div>
+    <input class="code" id="code" inputmode="numeric" maxlength="6" placeholder="••••••" autocomplete="off">
+    <button class="btn" id="codeBtn" style="margin-top:12px">Se connecter</button>
+  </div>
+
+  <div class="card">
+    <button class="btn" id="pick">Choisir photos et vidéos</button>
+    <input type="file" id="input" multiple class="hidden">
+    <p class="tip" style="margin:12px 0 0">Pour garder le format d'origine (HEIC, vidéos HEVC/4K) : dans la photothèque, touche <b>Options</b> en haut et choisis <b>Format : Actuel</b> (et <b>Taille réelle</b> si proposé). Avec <b>Choisir le fichier</b> (app Fichiers), les originaux sont toujours gardés.</p>
+  </div>
+
+  <div class="card hidden" id="listCard"><div id="list"></div></div>
+
+  <div class="bottom">
+    <div class="total" id="total"></div>
+    <button class="btn" id="send" disabled>Envoyer</button>
+  </div>
+
+<script>
+(() => {
+  "use strict";
+  const SUPABASE_URL = "https://ahwxssgcwqzkxitpfvxy.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_Q8zNDzwWjXlnlazogk3k9A_YbmxI_qM";
+  const $ = (id) => document.getElementById(id);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const rid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
+  const fmt = (n) => n >= 1e9 ? (n / 1e9).toFixed(2) + " Go" : n >= 1e6 ? (n / 1e6).toFixed(1) + " Mo" : Math.max(1, Math.round(n / 1e3)) + " Ko";
+
+  // Mode local (Wi-Fi / partage) : la page est servie par l'Android lui-même. Sinon : internet avec un code.
+  const LOCAL = location.protocol === "http:" && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.)/.test(location.hostname);
+  let items = [], busy = false, ready = false;
+
+  function setState(txt, kind) { $("state").textContent = txt; $("dot").className = "dot " + (kind || ""); }
+
+  // ---------- choix des fichiers ----------
+  $("pick").onclick = () => $("input").click();
+  $("input").onchange = () => {
+    for (const f of $("input").files) {
+      if (items.some((it) => it.file.name === f.name && it.file.size === f.size && !it.done)) continue;
+      items.push({ file: f, id: rid(), sent: 0, done: false, err: "" });
+    }
+    $("input").value = "";
+    render();
+  };
+
+  function render() {
+    $("listCard").classList.toggle("hidden", !items.length);
+    const L = $("list");
+    L.innerHTML = "";
+    for (const it of items) {
+      const f = it.file, video = (f.type || "").startsWith("video") || /\.(mov|mp4|m4v|hevc)$/i.test(f.name);
+      const row = document.createElement("div");
+      row.className = "file" + (it.done ? " done" : "") + (it.err ? " err" : "");
+      row.innerHTML = '<div class="ic">' + (video ? "🎬" : "🖼️") + '</div><div class="fm"><div class="fn"></div><div class="fs"></div><div class="bar"><i></i></div></div>';
+      row.querySelector(".fn").textContent = f.name;
+      it.row = row;
+      L.appendChild(row);
+      paint(it);
+    }
+    const left = items.filter((it) => !it.done);
+    const bytes = left.reduce((s, it) => s + it.file.size, 0);
+    $("total").textContent = left.length ? left.length + " fichier(s) · " + fmt(bytes) : (items.length ? "Tout est envoyé ✓" : "");
+    $("send").disabled = busy || !ready || !left.length;
+    $("send").textContent = busy ? "Envoi en cours…" : "Envoyer";
+  }
+
+  function paint(it) {
+    if (!it.row) return;
+    const f = it.file, pct = f.size ? Math.min(100, it.sent * 100 / f.size) : (it.done ? 100 : 0);
+    it.row.querySelector(".bar i").style.width = pct.toFixed(1) + "%";
+    it.row.querySelector(".fs").textContent = it.err ? "Échec : " + it.err : it.done ? fmt(f.size) + " · reçu sur l'Android ✓" : fmt(f.size) + (it.sent ? " · " + Math.floor(pct) + " %" : "");
+    it.row.className = "file" + (it.done ? " done" : "") + (it.err ? " err" : "");
+  }
+
+  $("send").onclick = async () => {
+    if (busy) return;
+    busy = true; render();
+    let lock = null;
+    try { lock = await navigator.wakeLock.request("screen"); } catch (e) { /* non disponible */ }
+    for (const it of items) {
+      if (it.done) continue;
+      it.err = "";
+      try { await (LOCAL ? sendLocal(it) : sendRtc(it)); it.done = true; it.sent = it.file.size; }
+      catch (e) { it.err = (e && e.message) || "connexion perdue"; }
+      paint(it);
+    }
+    try { lock && lock.release(); } catch (e) { /* ignoré */ }
+    busy = false; render();
+  };
+
+  // ---------- mode local : envoi par morceaux de 8 Mo, avec reprise ----------
+  const CH = 8 * 1024 * 1024;
+  function post(url, blob, onp) {
+    return new Promise((res, rej) => {
+      const x = new XMLHttpRequest();
+      x.open("POST", url);
+      x.timeout = 120000;
+      x.upload.onprogress = (e) => onp && onp(e.loaded);
+      x.onload = () => { try { res(JSON.parse(x.responseText)); } catch (e) { rej(new Error("réponse invalide")); } };
+      x.onerror = () => rej(new Error("connexion perdue"));
+      x.ontimeout = () => rej(new Error("délai dépassé"));
+      x.send(blob);
+    });
+  }
+  async function status(id) { const r = await fetch("/status?id=" + encodeURIComponent(id), { cache: "no-store" }); return r.json(); }
+
+  async function sendLocal(it) {
+    const f = it.file;
+    let off = 0, tries = 0;
+    try { const s = await status(it.id); if (s.done) return; off = s.written || 0; } catch (e) { /* nouveau */ }
+    do {
+      const end = Math.min(off + CH, f.size);
+      const q = "id=" + encodeURIComponent(it.id) + "&name=" + encodeURIComponent(f.name) + "&size=" + f.size +
+        "&type=" + encodeURIComponent(f.type || "") + "&mtime=" + (f.lastModified || 0) + "&off=" + off;
+      try {
+        const base = off;
+        const r = await post("/chunk?" + q, f.slice(off, end), (n) => { it.sent = base + n; paint(it); });
+        off = r.written; it.sent = off; paint(it); tries = 0;
+        if (r.done) return;
+      } catch (e) {
+        if (++tries > 40) throw e;
+        setState("Connexion instable, nouvelle tentative…", "wait");
+        await sleep(1500);
+        try { const s = await status(it.id); if (s.done) return; off = s.written || 0; setState(lastOk, "ok"); } catch (e2) { /* on réessaie */ }
+      }
+    } while (off < f.size);
+  }
+
+  let lastOk = "Connecté";
+  async function initLocal() {
+    for (;;) {
+      try {
+        const r = await (await fetch("/ping", { cache: "no-store" })).json();
+        lastOk = "Connecté à " + (r.name || "l'Android");
+        setState(lastOk, "ok"); ready = true; render();
+        return;
+      } catch (e) { setState("Android introuvable, nouvelle tentative…", "err"); await sleep(2000); }
+    }
+  }
+
+  // ---------- mode internet : WebRTC direct (relais si besoin), signal via Supabase ----------
+  let pc = null, dc = null, ch = null, me = rid(), acks = {}, waiters = [];
+  const wake = () => { const w = waiters; waiters = []; w.forEach((f) => f()); };
+  const waitEvt = (ms) => new Promise((r) => { waiters.push(r); setTimeout(r, ms); });
+
+  function loadScript(src) {
+    return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("pas d'internet")); document.head.appendChild(s); });
+  }
+  async function iceServers() {
+    const base = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
+    try {
+      const ctl = new AbortController(); setTimeout(() => ctl.abort(), 5000);
+      const r = await fetch(SUPABASE_URL + "/functions/v1/turn-transfert", { headers: { apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY }, signal: ctl.signal });
+      const j = await r.json();
+      const list = Array.isArray(j.iceServers) ? j.iceServers : (j.iceServers ? [j.iceServers] : []);
+      if (list.length) return list.concat(base);
+    } catch (e) { /* relais indisponible : connexion directe seulement */ }
+    return base;
+  }
+  function gathered(p, ms) {
+    return new Promise((res) => {
+      if (p.iceGatheringState === "complete") return res();
+      const t = setTimeout(res, ms);
+      p.addEventListener("icegatheringstatechange", () => { if (p.iceGatheringState === "complete") { clearTimeout(t); res(); } });
+    });
+  }
+  const sig = (payload) => ch && ch.send({ type: "broadcast", event: "sig", payload: Object.assign({ from: me }, payload) });
+
+  async function connectInternet(code) {
+    setState("Connexion à l'Android…", "wait");
+    $("codeCard").classList.add("hidden");
+    try {
+      if (!window.supabase) await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2");
+      const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+      ch = sb.channel("transfert-" + code, { config: { broadcast: { self: false } } });
+      let answered = false;
+      ch.on("broadcast", { event: "sig" }, async ({ payload: m }) => {
+        if (!m || m.to !== me) return;
+        if (m.k === "answer" && !answered && pc) { answered = true; await pc.setRemoteDescription({ type: "answer", sdp: m.sdp }); }
+      });
+      await new Promise((res, rej) => ch.subscribe((s) => { if (s === "SUBSCRIBED") res(); else if (s === "CHANNEL_ERROR" || s === "TIMED_OUT") rej(new Error("signal")); }));
+      pc = new RTCPeerConnection({ iceServers: await iceServers() });
+      dc = pc.createDataChannel("fichiers", { ordered: true });
+      dc.binaryType = "arraybuffer";
+      dc.bufferedAmountLowThreshold = 1 << 20;
+      dc.onbufferedamountlow = wake;
+      dc.onopen = () => { setState("Connecté à l'Android par internet", "ok"); ready = true; render(); };
+      dc.onclose = () => { ready = false; setState("Connexion fermée. Recharge la page pour recommencer.", "err"); render(); wake(); };
+      dc.onmessage = (e) => {
+        try { const m = JSON.parse(e.data); acks[m.id] = m; } catch (x) { /* ignoré */ }
+        wake();
+      };
+      pc.onconnectionstatechange = () => { if (pc.connectionState === "failed") { ready = false; setState("Connexion impossible. Vérifie internet des deux côtés et réessaie.", "err"); render(); } };
+      await pc.setLocalDescription(await pc.createOffer());
+      await gathered(pc, 5000);
+      const t0 = Date.now();
+      while (!answered && Date.now() - t0 < 180000) {
+        sig({ k: "offer", sdp: pc.localDescription.sdp });
+        setState("En attente de l'Android (code " + code + ")…", "wait");
+        await sleep(3000);
+      }
+      if (!answered) throw new Error("l'Android ne répond pas");
+    } catch (e) {
+      setState("Échec : " + e.message + ". Vérifie le code et internet.", "err");
+      $("codeCard").classList.remove("hidden");
+    }
+  }
+
+  async function sendRtc(it) {
+    if (!dc || dc.readyState !== "open") throw new Error("pas connecté");
+    const f = it.file, PIECE = 1 << 20, MSG = 64 * 1024, WINDOW = 16 << 20;
+    delete acks[it.id];
+    dc.send(JSON.stringify({ t: "file", id: it.id, name: f.name, size: f.size, type: f.type || "", mtime: f.lastModified || 0 }));
+    let off = 0;
+    const acked = () => (acks[it.id] && acks[it.id].off) || 0;
+    while (off < f.size) {
+      while ((off - acked() > WINDOW || dc.bufferedAmount > (4 << 20)) && dc.readyState === "open") await waitEvt(300);
+      if (dc.readyState !== "open") throw new Error("connexion perdue");
+      const buf = await f.slice(off, Math.min(off + PIECE, f.size)).arrayBuffer();
+      for (let p = 0; p < buf.byteLength; p += MSG) dc.send(buf.slice(p, p + MSG));
+      off += buf.byteLength;
+      it.sent = acked(); paint(it);
+    }
+    dc.send(JSON.stringify({ t: "end", id: it.id }));
+    for (;;) {
+      const a = acks[it.id];
+      it.sent = acked(); paint(it);
+      if (a && a.t === "saved") return;
+      if (a && a.t === "fail") throw new Error(a.error || "enregistrement impossible");
+      if (dc.readyState !== "open") throw new Error("connexion perdue");
+      await waitEvt(500);
+    }
+  }
+
+  // ---------- démarrage ----------
+  if (LOCAL) initLocal();
+  else {
+    const code = (location.hash || "").replace(/\D/g, "").slice(0, 6);
+    $("codeCard").classList.remove("hidden");
+    $("codeBtn").onclick = () => { const c = $("code").value.replace(/\D/g, ""); if (c.length === 6) connectInternet(c); };
+    if (code.length === 6) { $("code").value = code; connectInternet(code); }
+    else setState("Entre le code de l'Android", "wait");
+  }
+  render();
+})();
+</script>
+</body>
+</html>
