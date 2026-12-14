@@ -153,6 +153,7 @@ class MainActivity : ComponentActivity() {
         val p = getSharedPreferences("reglages", MODE_PRIVATE)
         val d = Settings()
         return Settings(
+            engine = p.getInt("engine", d.engine), exactFrame = p.getBoolean("exactFrame", d.exactFrame),
             longSide = p.getInt("longSide", d.longSide), bitrate = p.getInt("bitrate", d.bitrate),
             fps = p.getInt("fps", d.fps), high = p.getBoolean("high", d.high), vbr = p.getBoolean("vbr", d.vbr),
             keyframeSec = p.getInt("keyframe", d.keyframeSec), vivid = p.getBoolean("vivid", d.vivid),
@@ -164,7 +165,8 @@ class MainActivity : ComponentActivity() {
         getSharedPreferences("reglages", MODE_PRIVATE).edit()
             .putInt("longSide", cfg.longSide).putInt("bitrate", cfg.bitrate).putInt("fps", cfg.fps)
             .putBoolean("high", cfg.high).putBoolean("vbr", cfg.vbr).putInt("keyframe", cfg.keyframeSec)
-            .putBoolean("vivid", cfg.vivid).putInt("segment", cfg.segmentSec).apply()
+            .putBoolean("vivid", cfg.vivid).putInt("segment", cfg.segmentSec)
+            .putInt("engine", cfg.engine).putBoolean("exactFrame", cfg.exactFrame).apply()
     }
 
     private fun style(b: Button, on: Boolean) {
@@ -198,9 +200,13 @@ class MainActivity : ComponentActivity() {
             setOnClickListener { if (!busy) { cfg = Settings(); saveCfg(); paintChips() } }
         })
         c2.add(head)
-        c2.add(tv("« Conseillé » = mêmes réglages que la vidéo de référence qui reste nette en statut.", 12.5f, pale), 2)
+        c2.add(tv("« Conseillé » = exactement la compression de ta vidéo de référence (Pure Statut HD).", 12.5f, pale), 2)
 
-        group(c2, "Débit vidéo", "Plus haut = plus net, fichier plus lourd.",
+        group(c2, "Moteur de compression", "Pure = exactement la compression de ta vidéo de référence (plus lent). Rapide = encodeur du téléphone.",
+            listOf(0 to "Pure (x264) ★", 1 to "Rapide"), { cfg.engine }, { cfg = cfg.copy(engine = it) })
+        group(c2, "Format de l'image", "Identique = 1152 × 1920 comme la référence (légèrement élargi). Proportions = image d'origine, sans déformation.",
+            listOf(1 to "Identique Pure ★", 0 to "Proportions d'origine"), { if (cfg.exactFrame) 1 else 0 }, { cfg = cfg.copy(exactFrame = it == 1) })
+        group(c2, "Débit vidéo", "Plafond du débit. Plus haut = plus net, fichier plus lourd.",
             listOf(1_200_000 to "1,2", 1_600_000 to "1,6", 2_200_000 to "2,2", 3_000_000 to "3", 3_800_000 to "3,8 ★", 5_000_000 to "5", 6_500_000 to "6,5").map { (v, l) -> v to "$l Mb/s" },
             { cfg.bitrate }, { cfg = cfg.copy(bitrate = it) })
         group(c2, "Résolution", "Taille du grand côté de l'image (jamais agrandie).",

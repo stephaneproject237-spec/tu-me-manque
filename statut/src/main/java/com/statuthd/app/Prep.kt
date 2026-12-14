@@ -35,13 +35,17 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Un média choisi par l'utilisateur. */
-class Media(val uri: Uri, val name: String, val video: Boolean, val durationMs: Long, val width: Int, val height: Int)
+class Media(val uri: Uri, val name: String, val video: Boolean, val durationMs: Long, val width: Int, val height: Int, val hdr: Boolean = false)
 
 /**
  * Réglages de préparation. Par défaut : les mêmes que la vidéo de référence qui reste nette en statut
  * (H.264 High, 1920 px sur le grand côté, ~3,8 Mb/s variable, 30 images/s, AAC).
  */
 data class Settings(
+    /** 0 = moteur « Pure » (x264, comme la vidéo de référence) ; 1 = encodeur rapide du téléphone. */
+    val engine: Int = 0,
+    /** Format identique à la référence : 1152 × 1920 (vertical) ou 1920 × 1152 (horizontal). */
+    val exactFrame: Boolean = true,
     val longSide: Int = 1920,
     val bitrate: Int = 3_800_000,
     val fps: Int = 30,
@@ -83,7 +87,8 @@ class Prep(private val ctx: Context) {
                 var h = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
                 val rot = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
                 if (rot == 90 || rot == 270) { val t = w; w = h; h = t }
-                Media(uri, name, true, d, w, h)
+                val tr = if (android.os.Build.VERSION.SDK_INT >= 30) r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_COLOR_TRANSFER)?.toIntOrNull() ?: 0 else 0
+                Media(uri, name, true, d, w, h, hdr = tr == 6 || tr == 7)
             } finally { runCatching { r.release() } }
         }.getOrNull()
 
@@ -139,14 +144,91 @@ class Prep(private val ctx: Context) {
             }
             main.post {
                 if (err != null) { onDone(emptyList(), err); return@post }
-                nextVideo(jobs, 0, photos.size, total, s, order, onProgress, onDone)
+                if (s.engine == 0 && Ff.available) x264All(jobs, photos.size, total, s, order, onProgress, onDone)
+                else nextVideo(jobs, 0, photos.size, total, s, order, onProgress, onDone)
             }
         }.start()
     }
 
+    private fun sec(ms: Long) = "%.3f".format(java.util.Locale.US, ms / 1000.0)
+
+    /** Copie la vidéo choisie dans l'appli (FFmpeg lit un fichier ordinaire). */
+    private fun local(m: Media, n: Int): File {
+        val ext = m.name.substringAfterLast('.', "mp4").lowercase().take(5)
+        val f = File(dir, "source_$n.$ext")
+        ctx.contentResolver.openInputStream(m.uri)!!.use { i -> FileOutputStream(f).use { o -> i.copyTo(o, 1 shl 20) } }
+        return f
+    }
+
+    /**
+     * Moteur « Pure » : exactement la compression de la vidéo de référence (x264 preset medium, CRF 23,
+     * débit plafonné à 3,8 Mb/s, tampon 5,7 Mb, mbtree désactivé, 1152 × 1920, 29,97 i/s, AAC 128 kb/s 44,1 kHz).
+     */
+    private fun x264All(
+        jobs: List<Job>, doneBefore: Int, total: Int, s: Settings, order: List<File>,
+        onProgress: (Float, String) -> Unit, onDone: (List<File>, String?) -> Unit,
+    ) = Thread {
+        val sources = HashMap<Uri, File>()
+        for ((i, j) in jobs.withIndex()) {
+            if (cancelled) { main.post { onDone(emptyList(), "Annulé.") }; return@Thread }
+            val m = j.media
+            val label = "Vidéo : statut ${i + 1} / ${jobs.size}"
+            main.post { onProgress((doneBefore + i).toFloat() / total, "$label · préparation") }
+            val src = try { sources.getOrPut(m.uri) { local(m, sources.size + 1) } } catch (e: Exception) {
+                main.post { onDone(emptyList(), "« ${m.name} » : lecture impossible") }; return@Thread
+            }
+            val durMs = max(500L, j.endMs - j.startMs)
+            val (w, h) = if (s.exactFrame) (if (m.width == 0 || m.width <= m.height) 1152 to 1920 else 1920 to 1152)
+                else outSize(m, s.longSide).let { if (it.first > 0) it else (1080 to 1920) }
+            val fps = if (s.fps == 30) "30000/1001" else s.fps.toString()
+            val vivid = if (s.vivid) ",eq=contrast=1.08:saturation=1.1" else ""
+            val tonemap = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,"
+            val maxrate = effectiveBitrate(s.bitrate, durMs) / 1000
+            val prog = File(dir, "progression.txt")
+
+            fun args(withTonemap: Boolean): Array<String> {
+                val a = arrayListOf(
+                    "-y", "-hide_banner", "-nostdin",
+                    "-ss", sec(j.startMs), "-t", sec(durMs), "-i", src.absolutePath,
+                    "-vf", (if (withTonemap) tonemap else "") + "scale=$w:$h:flags=bicubic,setsar=1,fps=$fps$vivid",
+                    "-c:v", "libx264", "-preset", "medium", "-crf", "23",
+                    "-maxrate", "${maxrate}k", "-bufsize", "${maxrate * 3 / 2}k",
+                    "-x264-params", if (s.exactFrame) "mbtree=0" else "mbtree=0:keyint=${s.keyframeSec * 30}",
+                    "-profile:v", "high", "-level", "4.2", "-pix_fmt", "yuv420p",
+                    "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
+                    "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
+                    "-movflags", "+faststart", "-progress", prog.absolutePath, j.out.absolutePath,
+                )
+                return a.toTypedArray()
+            }
+
+            val running = java.util.concurrent.atomic.AtomicBoolean(true)
+            val poll = Thread {
+                while (running.get()) {
+                    val t = runCatching { prog.readLines().lastOrNull { it.startsWith("out_time_us=") || it.startsWith("out_time_ms=") } }
+                        .getOrNull()?.substringAfter('=')?.toLongOrNull() ?: 0L
+                    val p = min(1f, t / 1000f / durMs)
+                    main.post { if (!cancelled) onProgress((doneBefore + i + p) / total, "$label · ${(p * 100).toInt()} %") }
+                    try { Thread.sleep(400) } catch (e: InterruptedException) { break }
+                }
+            }
+            prog.delete(); poll.start()
+            var err = Ff.run(args(m.hdr))
+            if (err != null && m.hdr && !cancelled) { prog.delete(); err = Ff.run(args(false)) }
+            running.set(false); poll.interrupt()
+            if (err != null) {
+                main.post { onDone(emptyList(), if (cancelled) "Annulé." else "« ${m.name} » : $err") }
+                return@Thread
+            }
+        }
+        sources.values.forEach { it.delete() }
+        main.post { onProgress(1f, "Terminé"); onDone(order.filter { it.exists() && it.length() > 0 }, null) }
+    }.start()
+
     fun cancel() {
         cancelled = true
         runCatching { transformer?.cancel() }
+        Ff.cancel()
     }
 
     private fun photo(m: Media, out: File) {

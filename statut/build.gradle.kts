@@ -14,6 +14,8 @@ android {
         val build = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionCode = build
         versionName = "1.$build"
+        // FFmpeg (x264) est lourd : uniquement pour les téléphones 64 bits récents (Fold, Galaxy…).
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     buildTypes {
@@ -33,6 +35,9 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+    }
     kotlinOptions {
         jvmTarget = "17"
     }
@@ -44,4 +49,6 @@ dependencies {
     implementation("androidx.media3:media3-transformer:1.5.1")
     implementation("androidx.media3:media3-effect:1.5.1")
     implementation("androidx.media3:media3-common:1.5.1")
+    // Moteur « Pure » : FFmpeg avec x264 (même encodeur que la vidéo de référence)
+    implementation("com.antonkarpenko:ffmpeg-kit-full-gpl:3.0.0-beta01")
 }
