@@ -66,6 +66,8 @@ class Prep(private val ctx: Context) {
         /** Taille maximale visée par statut vidéo (WhatsApp refuse / recompresse au-delà). */
         const val MAX_BYTES = 15L * 1024 * 1024
         const val MAX_PHOTO_SIDE = 1920
+        /** Débit vidéo des statuts (gagnant du mode test : version A). */
+        const val STATUS_BITRATE = 1_200_000
 
         fun describe(ctx: Context, uri: Uri): Media? = runCatching {
             val type = ctx.contentResolver.getType(uri) ?: ""
@@ -204,9 +206,9 @@ class Prep(private val ctx: Context) {
         val srcShort = if (m.width > 0 && m.height > 0) min(m.width, m.height) else s.shortSide
         val shortSide = min(if (j.shortSide > 0) j.shortSide else s.shortSide, srcShort).let { it - it % 2 }
         // Débit vidéo : le plus haut possible sans dépasser ~15 Mo pour ce statut (audio 128 kb/s déduit).
-        val ceiling = if (s.shortSide >= 1080) 8_000_000 else 5_000_000
         val budget = (MAX_BYTES * 8 * 1000 / durMs - 160_000).toInt()
-        val bitrate = if (j.bitrate > 0) j.bitrate else max(900_000, min(ceiling, budget))
+        // Débit retenu après les tests sur les statuts : 1,2 Mb/s en 720p, que WhatsApp laisse passer net.
+        val bitrate = if (j.bitrate > 0) j.bitrate else min(STATUS_BITRATE, max(900_000, budget))
 
         val clip = MediaItem.ClippingConfiguration.Builder()
             .setStartPositionMs(j.startMs)

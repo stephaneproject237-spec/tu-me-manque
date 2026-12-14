@@ -36,13 +36,12 @@ class MainActivity : ComponentActivity() {
     private var ready = listOf<File>()
     private var busy = false
     private var quality = 720
-    private var segment = 30
+    private var segment = 90
     private val prep by lazy { Prep(this) }
 
     private lateinit var list: LinearLayout
     private lateinit var summary: TextView
     private lateinit var prepBtn: Button
-    private lateinit var testBtn: Button
     private var testMode = false
     private lateinit var bar: ProgressBar
     private lateinit var status: TextView
@@ -164,11 +163,11 @@ class MainActivity : ComponentActivity() {
         root.add(c1, 18)
 
         val c2 = card()
-        c2.add(tv("Qualité", 16f, bold = true))
-        chips(c2, listOf(720 to "HD 720p (conseillé)", 1080 to "Full HD 1080p"), qBtns) { quality = it }
+        c2.add(tv("HD 720p · 1,2 Mb/s", 16f, bold = true))
+        c2.add(tv("Le réglage qui garde tes statuts les plus nets sur WhatsApp.", 13f, pale), 2)
         c2.add(tv("Durée maximale de chaque statut", 16f, bold = true), 16)
         chips(c2, listOf(30 to "30 s", 60 to "60 s", 90 to "90 s"), sBtns) { segment = it }
-        c2.add(tv("Plus les statuts sont courts, plus chaque seconde reçoit de qualité. Une longue vidéo est coupée en plusieurs statuts qui se suivent.", 13f, pale), 8)
+        c2.add(tv("Une longue vidéo est coupée en plusieurs statuts égaux qui se suivent.", 13f, pale), 8)
         root.add(c2, 14)
 
         val c3 = card()
@@ -176,8 +175,6 @@ class MainActivity : ComponentActivity() {
         c3.add(summary)
         prepBtn = btn("Préparer en HD", true) { if (busy) cancel() else start() }
         c3.add(prepBtn, 10)
-        testBtn = btn("Mode test : 5 versions de 10 s", false) { if (!busy) startTest() }
-        c3.add(testBtn, 8)
         bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000 }
         c3.add(bar, 10)
         status = tv("", 13f, pale)
@@ -218,9 +215,6 @@ class MainActivity : ComponentActivity() {
         prepBtn.isEnabled = busy || items.isNotEmpty()
         prepBtn.alpha = if (prepBtn.isEnabled) 1f else 0.45f
         prepBtn.text = if (busy) "Annuler" else "Préparer en HD"
-        val hasVideo = items.any { it.video }
-        testBtn.isEnabled = !busy && hasVideo
-        testBtn.alpha = if (testBtn.isEnabled) 1f else 0.45f
 
         shareBox.removeAllViews()
         if (ready.isNotEmpty() && !busy) {
