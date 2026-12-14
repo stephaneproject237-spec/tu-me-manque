@@ -36,7 +36,8 @@ class MainActivity : ComponentActivity() {
     private var items = listOf<Media>()
     private var ready = listOf<File>()
     private var busy = false
-    private var cfg = Settings()
+    /** Réglage unique : la compression de la vidéo de référence (Pure Statut HD). */
+    private val cfg = Settings()
     private val prep by lazy { Prep(this) }
 
     private lateinit var list: LinearLayout
@@ -45,7 +46,6 @@ class MainActivity : ComponentActivity() {
     private lateinit var bar: ProgressBar
     private lateinit var status: TextView
     private lateinit var shareBox: LinearLayout
-    private lateinit var estimate: TextView
 
     /** Un groupe de choix (débit, résolution…) : valeurs, lecture et écriture dans [cfg]. */
     private class Group(val get: () -> Int, val set: (Int) -> Unit) { val buttons = ArrayList<Pair<Int, Button>>() }
@@ -57,7 +57,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        cfg = loadCfg()
         buildUi()
         handleShare(intent)
     }
@@ -190,42 +189,7 @@ class MainActivity : ComponentActivity() {
         c1.add(list, 6)
         root.add(c1, 18)
 
-        val c2 = card()
-        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(tv("Réglages de qualité", 17f, bold = true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        head.addView(Button(this).apply {
-            text = "Conseillé"; isAllCaps = false; textSize = 13f; stateListAnimator = null
-            setTextColor(vert); background = round(Color.TRANSPARENT, 12, vert)
-            setPadding(dp(12), dp(6), dp(12), dp(6))
-            setOnClickListener { if (!busy) { cfg = Settings(); saveCfg(); paintChips() } }
-        })
-        c2.add(head)
-        c2.add(tv("« Conseillé » = exactement la compression de ta vidéo de référence (Pure Statut HD).", 12.5f, pale), 2)
-
-        group(c2, "Moteur de compression", "Pure = exactement la compression de ta vidéo de référence (plus lent). Rapide = encodeur du téléphone.",
-            listOf(0 to "Pure (x264) ★", 1 to "Rapide"), { cfg.engine }, { cfg = cfg.copy(engine = it) })
-        group(c2, "Format de l'image", "Identique = 1152 × 1920 comme la référence (légèrement élargi). Proportions = image d'origine, sans déformation.",
-            listOf(1 to "Identique Pure ★", 0 to "Proportions d'origine"), { if (cfg.exactFrame) 1 else 0 }, { cfg = cfg.copy(exactFrame = it == 1) })
-        group(c2, "Débit vidéo", "Plafond du débit. Plus haut = plus net, fichier plus lourd.",
-            listOf(1_200_000 to "1,2", 1_600_000 to "1,6", 2_200_000 to "2,2", 3_000_000 to "3", 3_800_000 to "3,8 ★", 5_000_000 to "5", 6_500_000 to "6,5").map { (v, l) -> v to "$l Mb/s" },
-            { cfg.bitrate }, { cfg = cfg.copy(bitrate = it) })
-        group(c2, "Résolution", "Taille du grand côté de l'image (jamais agrandie).",
-            listOf(1280 to "720p", 1600 to "900p", 1920 to "1080p ★"), { cfg.longSide }, { cfg = cfg.copy(longSide = it) })
-        group(c2, "Images par seconde", "",
-            listOf(24 to "24", 30 to "30 ★", 60 to "60"), { cfg.fps }, { cfg = cfg.copy(fps = it) })
-        group(c2, "Compression", "High = meilleure qualité pour le même poids.",
-            listOf(1 to "High ★", 0 to "Standard"), { if (cfg.high) 1 else 0 }, { cfg = cfg.copy(high = it == 1) })
-        group(c2, "Mode de débit", "Variable = plus de données sur les scènes en mouvement.",
-            listOf(1 to "Variable ★", 0 to "Constant"), { if (cfg.vbr) 1 else 0 }, { cfg = cfg.copy(vbr = it == 1) })
-        group(c2, "Image clé toutes les", "Plus espacé = plus de qualité, recherche moins précise.",
-            listOf(2 to "2 s", 4 to "4 s ★", 8 to "8 s"), { cfg.keyframeSec }, { cfg = cfg.copy(keyframeSec = it) })
-        group(c2, "Couleurs", "",
-            listOf(0 to "Normales ★", 1 to "Plus vives"), { if (cfg.vivid) 1 else 0 }, { cfg = cfg.copy(vivid = it == 1) })
-        group(c2, "Durée maximale de chaque statut", "Une longue vidéo est coupée en statuts égaux qui se suivent.",
-            listOf(30 to "30 s ★", 60 to "60 s", 90 to "90 s"), { cfg.segmentSec }, { cfg = cfg.copy(segmentSec = it) })
-        estimate = tv("", 13f, texte)
-        c2.add(estimate, 14)
-        root.add(c2, 14)
+        root.add(tv("Compression Pure HD : 1152 × 1920 · x264 · 3,8 Mb/s max · statuts de 30 s.", 13f, pale), 12)
 
         val c3 = card()
         summary = tv("", 14f, pale)
@@ -268,11 +232,6 @@ class MainActivity : ComponentActivity() {
             list.add(row)
         }
         val n = items.sumOf { Prep.parts(it, cfg.segmentSec) }
-        val partMs = cfg.segmentSec * 1000L
-        val eff = Prep.effectiveBitrate(cfg.bitrate, partMs)
-        val mo = (eff + Prep.AUDIO_BPS) / 8.0 * cfg.segmentSec / 1_000_000
-        estimate.text = "≈ %.1f Mo par statut de %d s".format(mo, cfg.segmentSec) +
-            (if (eff < cfg.bitrate) "\n⚠️ Débit réduit à %.1f Mb/s pour rester sous 15 Mo : choisis des statuts plus courts pour garder %.1f Mb/s.".format(eff / 1e6, cfg.bitrate / 1e6) else "")
         summary.text = if (items.isEmpty()) "Choisis au moins une vidéo ou une photo." else "${items.size} fichier(s) → $n statut(s) WhatsApp"
         prepBtn.isEnabled = busy || items.isNotEmpty()
         prepBtn.alpha = if (prepBtn.isEnabled) 1f else 0.45f
