@@ -44,7 +44,7 @@ class Media(val uri: Uri, val name: String, val video: Boolean, val durationMs: 
 data class Settings(
     /** 0 = moteur « Pure » (x264, comme la vidéo de référence) ; 1 = encodeur rapide du téléphone. */
     val engine: Int = 0,
-    /** Format identique à la référence : 1152 × 1920 (vertical) ou 1920 × 1152 (horizontal). */
+    /** Format de sortie : 1200 × 2000 (vertical) ou 2000 × 1200 (horizontal), un peu au-dessus de la référence 1152 × 1920. */
     val exactFrame: Boolean = true,
     val longSide: Int = 1920,
     val bitrate: Int = 3_800_000,
@@ -178,7 +178,7 @@ class Prep(private val ctx: Context) {
                 main.post { onDone(emptyList(), "« ${m.name} » : lecture impossible") }; return@Thread
             }
             val durMs = max(500L, j.endMs - j.startMs)
-            val (w, h) = if (s.exactFrame) (if (m.width == 0 || m.width <= m.height) 1152 to 1920 else 1920 to 1152)
+            val (w, h) = if (s.exactFrame) (if (m.width == 0 || m.width <= m.height) 1200 to 2000 else 2000 to 1200)
                 else outSize(m, s.longSide).let { if (it.first > 0) it else (1080 to 1920) }
             val fps = if (s.fps == 30) "30000/1001" else s.fps.toString()
             val vivid = if (s.vivid) ",eq=contrast=1.08:saturation=1.1" else ""
