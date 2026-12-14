@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cercle de statut en pointillés + « HD » -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="4" android:strokeLineCap="round"
+        android:pathData="M54,28 A26,26 0 0 1 78.7,46" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="4" android:strokeLineCap="round"
+        android:pathData="M79.6,52 A26,26 0 0 1 66,77" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="4" android:strokeLineCap="round"
+        android:pathData="M60,79.3 A26,26 0 0 1 30,66" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="4" android:strokeLineCap="round"
+        android:pathData="M28.4,59 A26,26 0 0 1 48,28.7" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M40,45h4v7h6v-7h4v18h-4v-7.5h-6v7.5h-4zM57,45h6a8,9 0 0 1 0,18h-6zM61,49v10h2a4,5 0 0 0 0,-10z" />
+</vector>

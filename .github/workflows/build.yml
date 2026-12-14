@@ -6,6 +6,8 @@ on:
     paths-ignore:
       - 'transfert/**'
       - '.github/workflows/transfert.yml'
+      - 'statut/**'
+      - '.github/workflows/statut.yml'
       - 'voice/**'
       - 'tools/voice-android.json'
       - '.github/workflows/voice.yml'

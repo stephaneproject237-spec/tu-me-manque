@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="st_fond">#0B1410</color>
+    <style name="Theme.Statut" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/st_fond</item>
+        <item name="android:statusBarColor">@color/st_fond</item>
+        <item name="android:navigationBarColor">@color/st_fond</item>
+        <item name="android:colorAccent">#25D366</item>
+    </style>
+</resources>
