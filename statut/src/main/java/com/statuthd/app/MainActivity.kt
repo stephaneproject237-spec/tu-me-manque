@@ -14,6 +14,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -35,19 +36,20 @@ class MainActivity : ComponentActivity() {
     private var items = listOf<Media>()
     private var ready = listOf<File>()
     private var busy = false
-    private var quality = 720
-    private var segment = 90
+    private var cfg = Settings()
     private val prep by lazy { Prep(this) }
 
     private lateinit var list: LinearLayout
     private lateinit var summary: TextView
     private lateinit var prepBtn: Button
-    private var testMode = false
     private lateinit var bar: ProgressBar
     private lateinit var status: TextView
     private lateinit var shareBox: LinearLayout
-    private val qBtns = ArrayList<Pair<Int, Button>>()
-    private val sBtns = ArrayList<Pair<Int, Button>>()
+    private lateinit var estimate: TextView
+
+    /** Un groupe de choix (débit, résolution…) : valeurs, lecture et écriture dans [cfg]. */
+    private class Group(val get: () -> Int, val set: (Int) -> Unit) { val buttons = ArrayList<Pair<Int, Button>>() }
+    private val groups = ArrayList<Group>()
 
     private val picker = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) { uris ->
         if (uris.isNotEmpty()) load(uris)
@@ -55,6 +57,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        cfg = loadCfg()
         buildUi()
         handleShare(intent)
     }
@@ -121,24 +124,47 @@ class MainActivity : ComponentActivity() {
         addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(top) })
     }
 
-    private fun chips(parent: LinearLayout, values: List<Pair<Int, String>>, store: ArrayList<Pair<Int, Button>>, onPick: (Int) -> Unit) {
+    private fun group(parent: LinearLayout, title: String, hint: String, values: List<Pair<Int, String>>, get: () -> Int, set: (Int) -> Unit) {
+        parent.add(tv(title, 15f, bold = true), 16)
+        if (hint.isNotEmpty()) parent.add(tv(hint, 12.5f, pale), 2)
+        val g = Group(get, set)
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         for ((v, label) in values) {
             val b = Button(this).apply {
                 text = label; isAllCaps = false; textSize = 14f; stateListAnimator = null
-                setPadding(dp(6), dp(10), dp(6), dp(10))
-                setOnClickListener { if (!busy) { onPick(v); paintChips() } }
+                minWidth = dp(64); minimumWidth = dp(64)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                setOnClickListener { if (!busy) { g.set(v); saveCfg(); paintChips() } }
             }
-            store.add(v to b)
-            row.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+            g.buttons.add(v to b)
+            row.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
         }
-        parent.add(row, 8)
+        groups.add(g)
+        val sc = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row) }
+        parent.add(sc, 8)
     }
 
     private fun paintChips() {
-        for ((v, b) in qBtns) style(b, v == quality)
-        for ((v, b) in sBtns) style(b, v == segment)
+        for (g in groups) { val cur = g.get(); for ((v, b) in g.buttons) style(b, v == cur) }
         refresh()
+    }
+
+    private fun loadCfg(): Settings {
+        val p = getSharedPreferences("reglages", MODE_PRIVATE)
+        val d = Settings()
+        return Settings(
+            longSide = p.getInt("longSide", d.longSide), bitrate = p.getInt("bitrate", d.bitrate),
+            fps = p.getInt("fps", d.fps), high = p.getBoolean("high", d.high), vbr = p.getBoolean("vbr", d.vbr),
+            keyframeSec = p.getInt("keyframe", d.keyframeSec), vivid = p.getBoolean("vivid", d.vivid),
+            segmentSec = p.getInt("segment", d.segmentSec),
+        )
+    }
+
+    private fun saveCfg() {
+        getSharedPreferences("reglages", MODE_PRIVATE).edit()
+            .putInt("longSide", cfg.longSide).putInt("bitrate", cfg.bitrate).putInt("fps", cfg.fps)
+            .putBoolean("high", cfg.high).putBoolean("vbr", cfg.vbr).putInt("keyframe", cfg.keyframeSec)
+            .putBoolean("vivid", cfg.vivid).putInt("segment", cfg.segmentSec).apply()
     }
 
     private fun style(b: Button, on: Boolean) {
@@ -163,11 +189,36 @@ class MainActivity : ComponentActivity() {
         root.add(c1, 18)
 
         val c2 = card()
-        c2.add(tv("HD 720p · 1,2 Mb/s", 16f, bold = true))
-        c2.add(tv("Le réglage qui garde tes statuts les plus nets sur WhatsApp.", 13f, pale), 2)
-        c2.add(tv("Durée maximale de chaque statut", 16f, bold = true), 16)
-        chips(c2, listOf(30 to "30 s", 60 to "60 s", 90 to "90 s"), sBtns) { segment = it }
-        c2.add(tv("Une longue vidéo est coupée en plusieurs statuts égaux qui se suivent.", 13f, pale), 8)
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(tv("Réglages de qualité", 17f, bold = true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(Button(this).apply {
+            text = "Conseillé"; isAllCaps = false; textSize = 13f; stateListAnimator = null
+            setTextColor(vert); background = round(Color.TRANSPARENT, 12, vert)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            setOnClickListener { if (!busy) { cfg = Settings(); saveCfg(); paintChips() } }
+        })
+        c2.add(head)
+        c2.add(tv("« Conseillé » = mêmes réglages que la vidéo de référence qui reste nette en statut.", 12.5f, pale), 2)
+
+        group(c2, "Débit vidéo", "Plus haut = plus net, fichier plus lourd.",
+            listOf(1_200_000 to "1,2", 1_600_000 to "1,6", 2_200_000 to "2,2", 3_000_000 to "3", 3_800_000 to "3,8 ★", 5_000_000 to "5", 6_500_000 to "6,5").map { (v, l) -> v to "$l Mb/s" },
+            { cfg.bitrate }, { cfg = cfg.copy(bitrate = it) })
+        group(c2, "Résolution", "Taille du grand côté de l'image (jamais agrandie).",
+            listOf(1280 to "720p", 1600 to "900p", 1920 to "1080p ★"), { cfg.longSide }, { cfg = cfg.copy(longSide = it) })
+        group(c2, "Images par seconde", "",
+            listOf(24 to "24", 30 to "30 ★", 60 to "60"), { cfg.fps }, { cfg = cfg.copy(fps = it) })
+        group(c2, "Compression", "High = meilleure qualité pour le même poids.",
+            listOf(1 to "High ★", 0 to "Standard"), { if (cfg.high) 1 else 0 }, { cfg = cfg.copy(high = it == 1) })
+        group(c2, "Mode de débit", "Variable = plus de données sur les scènes en mouvement.",
+            listOf(1 to "Variable ★", 0 to "Constant"), { if (cfg.vbr) 1 else 0 }, { cfg = cfg.copy(vbr = it == 1) })
+        group(c2, "Image clé toutes les", "Plus espacé = plus de qualité, recherche moins précise.",
+            listOf(2 to "2 s", 4 to "4 s ★", 8 to "8 s"), { cfg.keyframeSec }, { cfg = cfg.copy(keyframeSec = it) })
+        group(c2, "Couleurs", "",
+            listOf(0 to "Normales ★", 1 to "Plus vives"), { if (cfg.vivid) 1 else 0 }, { cfg = cfg.copy(vivid = it == 1) })
+        group(c2, "Durée maximale de chaque statut", "Une longue vidéo est coupée en statuts égaux qui se suivent.",
+            listOf(30 to "30 s ★", 60 to "60 s", 90 to "90 s"), { cfg.segmentSec }, { cfg = cfg.copy(segmentSec = it) })
+        estimate = tv("", 13f, texte)
+        c2.add(estimate, 14)
         root.add(c2, 14)
 
         val c3 = card()
@@ -201,7 +252,7 @@ class MainActivity : ComponentActivity() {
         list.removeAllViews()
         for (m in items) {
             val info = if (m.video) {
-                val p = Prep.parts(m, segment)
+                val p = Prep.parts(m, cfg.segmentSec)
                 val s = m.durationMs / 1000
                 "🎬 %d:%02d".format(s / 60, s % 60) + (if (m.height > 0) " · ${minOf(m.width, m.height)}p" else "") + " → $p statut" + (if (p > 1) "s" else "")
             } else "🖼️ photo → 1 statut"
@@ -210,7 +261,12 @@ class MainActivity : ComponentActivity() {
             row.add(tv(info, 13f, pale))
             list.add(row)
         }
-        val n = items.sumOf { Prep.parts(it, segment) }
+        val n = items.sumOf { Prep.parts(it, cfg.segmentSec) }
+        val partMs = cfg.segmentSec * 1000L
+        val eff = Prep.effectiveBitrate(cfg.bitrate, partMs)
+        val mo = (eff + Prep.AUDIO_BPS) / 8.0 * cfg.segmentSec / 1_000_000
+        estimate.text = "≈ %.1f Mo par statut de %d s".format(mo, cfg.segmentSec) +
+            (if (eff < cfg.bitrate) "\n⚠️ Débit réduit à %.1f Mb/s pour rester sous 15 Mo : choisis des statuts plus courts pour garder %.1f Mb/s.".format(eff / 1e6, cfg.bitrate / 1e6) else "")
         summary.text = if (items.isEmpty()) "Choisis au moins une vidéo ou une photo." else "${items.size} fichier(s) → $n statut(s) WhatsApp"
         prepBtn.isEnabled = busy || items.isNotEmpty()
         prepBtn.alpha = if (prepBtn.isEnabled) 1f else 0.45f
@@ -224,17 +280,16 @@ class MainActivity : ComponentActivity() {
             if (wa) shareBox.add(btn("Publier sur WhatsApp", true) { share("com.whatsapp") }, 8)
             if (wb) shareBox.add(btn("Publier sur WhatsApp Business", wa.not()) { share("com.whatsapp.w4b") }, 8)
             if (!wa && !wb) shareBox.add(btn("Partager…", true) { share(null) }, 8)
-            if (testMode) shareBox.add(tv("Publie les 5 versions en statut, puis regarde-les depuis un autre téléphone : retiens la lettre (A à E) de la plus nette.", 13f, pale), 10)
             if (wa || wb) shareBox.add(btn("Méthode discussion HD", false) { methodeHd(if (wa) "com.whatsapp" else "com.whatsapp.w4b") }, 8)
         } else shareBox.visibility = View.GONE
     }
 
     private fun start() {
         if (items.isEmpty()) return
-        busy = true; testMode = false; ready = emptyList()
+        busy = true; ready = emptyList()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         refresh()
-        prep.run(items, Settings(quality, segment),
+        prep.run(items, cfg,
             onProgress = { p, t -> bar.progress = (p * 1000).toInt(); status.text = t },
             onDone = { files, err ->
                 busy = false
@@ -244,25 +299,6 @@ class MainActivity : ComponentActivity() {
                     ready = files
                     val mo = files.sumOf { it.length() } / 1_000_000.0
                     status.text = "Prêt ✓ ${files.size} statut(s) · %.1f Mo".format(mo)
-                }
-                refresh()
-            })
-    }
-
-    private fun startTest() {
-        val v = items.firstOrNull { it.video } ?: return
-        busy = true; testMode = true; ready = emptyList()
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        refresh()
-        prep.runTest(v,
-            onProgress = { p, t -> bar.progress = (p * 1000).toInt(); status.text = t },
-            onDone = { files, err ->
-                busy = false
-                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                if (err != null) { status.text = err; bar.progress = 0 }
-                else {
-                    ready = files
-                    status.text = "Test prêt ✓ " + files.joinToString("  ") { f -> f.name.removePrefix("test_").removeSuffix(".mp4") + " " + "%.1f".format(f.length() / 1_000_000.0) + " Mo" }
                 }
                 refresh()
             })
