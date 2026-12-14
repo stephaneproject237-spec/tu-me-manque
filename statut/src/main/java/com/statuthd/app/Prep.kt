@@ -12,7 +12,18 @@ import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.audio.AudioProcessor
+import android.graphics.Color
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.AbsoluteSizeSpan
+import android.text.style.BackgroundColorSpan
+import android.text.style.ForegroundColorSpan
 import androidx.media3.effect.FrameDropEffect
+import androidx.media3.effect.OverlayEffect
+import androidx.media3.effect.OverlaySettings
+import androidx.media3.effect.TextOverlay
+import androidx.media3.effect.TextureOverlay
+import com.google.common.collect.ImmutableList
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultEncoderFactory
@@ -48,7 +59,8 @@ class Prep(private val ctx: Context) {
     private var transformer: Transformer? = null
     @Volatile private var cancelled = false
 
-    private class Job(val media: Media, val startMs: Long, val endMs: Long, val out: File)
+    private class Job(val media: Media, val startMs: Long, val endMs: Long, val out: File,
+                      val shortSide: Int = 0, val bitrate: Int = 0, val label: String = "")
 
     companion object {
         /** Taille maximale visée par statut vidéo (WhatsApp refuse / recompresse au-delà). */
@@ -122,6 +134,27 @@ class Prep(private val ctx: Context) {
         }.start()
     }
 
+    /** Variantes du mode test : (petit côté, débit vidéo, étiquette incrustée). */
+    val variants = listOf(
+        Triple(720, 1_200_000, "A · 720p · 1,2 Mb/s"),
+        Triple(720, 1_600_000, "B · 720p · 1,6 Mb/s"),
+        Triple(720, 2_200_000, "C · 720p · 2,2 Mb/s"),
+        Triple(720, 3_500_000, "D · 720p · 3,5 Mb/s"),
+        Triple(540, 1_200_000, "E · 540p · 1,2 Mb/s"),
+    )
+
+    /** Mode test : 10 s de la vidéo, encodées en plusieurs variantes marquées A, B, C… */
+    fun runTest(m: Media, onProgress: (Float, String) -> Unit, onDone: (List<File>, String?) -> Unit) {
+        cancelled = false
+        dir.deleteRecursively(); dir.mkdirs()
+        val start = if (m.durationMs > 14_000) (m.durationMs / 2 - 5_000) else 0L
+        val end = min(m.durationMs, start + 10_000)
+        val jobs = variants.mapIndexed { i, (side, rate, label) ->
+            Job(m, start, end, File(dir, "test_${'A' + i}.mp4"), side, rate, label)
+        }
+        nextVideo(jobs, 0, 0, jobs.size, Settings(720, 30), jobs.map { it.out }, onProgress, onDone)
+    }
+
     fun cancel() {
         cancelled = true
         runCatching { transformer?.cancel() }
@@ -137,6 +170,17 @@ class Prep(private val ctx: Context) {
         }
         FileOutputStream(out).use { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it) }
         bmp.recycle()
+    }
+
+    /** Grande étiquette blanche en haut de l'image (« A · 720p · 1,2 Mb/s ») pour reconnaître chaque version. */
+    private fun labelEffect(text: String): Effect {
+        val sp = SpannableString(text)
+        sp.setSpan(ForegroundColorSpan(Color.WHITE), 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        sp.setSpan(AbsoluteSizeSpan(64), 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        sp.setSpan(BackgroundColorSpan(Color.argb(170, 0, 0, 0)), 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val settings = OverlaySettings.Builder().setBackgroundFrameAnchor(0f, 0.8f).build()
+        val overlay = TextOverlay.createStaticTextOverlay(sp, settings)
+        return OverlayEffect(ImmutableList.of<TextureOverlay>(overlay))
     }
 
     /** Redimensionne pour que le petit côté fasse [shortSide] pixels, en gardant les proportions. */
@@ -158,11 +202,11 @@ class Prep(private val ctx: Context) {
         val durMs = max(1000L, j.endMs - j.startMs)
         val m = j.media
         val srcShort = if (m.width > 0 && m.height > 0) min(m.width, m.height) else s.shortSide
-        val shortSide = min(s.shortSide, srcShort).let { it - it % 2 }
+        val shortSide = min(if (j.shortSide > 0) j.shortSide else s.shortSide, srcShort).let { it - it % 2 }
         // Débit vidéo : le plus haut possible sans dépasser ~15 Mo pour ce statut (audio 128 kb/s déduit).
         val ceiling = if (s.shortSide >= 1080) 8_000_000 else 5_000_000
         val budget = (MAX_BYTES * 8 * 1000 / durMs - 160_000).toInt()
-        val bitrate = max(900_000, min(ceiling, budget))
+        val bitrate = if (j.bitrate > 0) j.bitrate else max(900_000, min(ceiling, budget))
 
         val clip = MediaItem.ClippingConfiguration.Builder()
             .setStartPositionMs(j.startMs)
@@ -171,7 +215,11 @@ class Prep(private val ctx: Context) {
         val item = MediaItem.Builder().setUri(m.uri).setClippingConfiguration(clip).build()
         val effects = Effects(
             listOf<AudioProcessor>(),
-            listOf<Effect>(presentation(m, shortSide), FrameDropEffect.createDefaultFrameDropEffect(30f)),
+            ArrayList<Effect>().apply {
+                add(presentation(m, shortSide))
+                add(FrameDropEffect.createDefaultFrameDropEffect(30f))
+                if (j.label.isNotEmpty()) add(labelEffect(j.label))
+            },
         )
         val edited = EditedMediaItem.Builder(item).setEffects(effects).build()
         val composition = Composition.Builder(listOf(EditedMediaItemSequence(listOf(edited))))
@@ -183,7 +231,7 @@ class Prep(private val ctx: Context) {
             .setEnableFallback(true)
             .build()
 
-        val label = "Vidéo : statut ${i + 1} / ${jobs.size}"
+        val label = if (j.label.isNotEmpty()) "Test : version ${j.label.substringBefore(' ')}" else "Vidéo : statut ${i + 1} / ${jobs.size}"
         val holder = ProgressHolder()
         val t = Transformer.Builder(ctx)
             .setVideoMimeType(MimeTypes.VIDEO_H264)

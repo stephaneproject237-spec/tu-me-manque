@@ -42,6 +42,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var list: LinearLayout
     private lateinit var summary: TextView
     private lateinit var prepBtn: Button
+    private lateinit var testBtn: Button
+    private var testMode = false
     private lateinit var bar: ProgressBar
     private lateinit var status: TextView
     private lateinit var shareBox: LinearLayout
@@ -174,6 +176,8 @@ class MainActivity : ComponentActivity() {
         c3.add(summary)
         prepBtn = btn("Préparer en HD", true) { if (busy) cancel() else start() }
         c3.add(prepBtn, 10)
+        testBtn = btn("Mode test : 5 versions de 10 s", false) { if (!busy) startTest() }
+        c3.add(testBtn, 8)
         bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000 }
         c3.add(bar, 10)
         status = tv("", 13f, pale)
@@ -214,6 +218,9 @@ class MainActivity : ComponentActivity() {
         prepBtn.isEnabled = busy || items.isNotEmpty()
         prepBtn.alpha = if (prepBtn.isEnabled) 1f else 0.45f
         prepBtn.text = if (busy) "Annuler" else "Préparer en HD"
+        val hasVideo = items.any { it.video }
+        testBtn.isEnabled = !busy && hasVideo
+        testBtn.alpha = if (testBtn.isEnabled) 1f else 0.45f
 
         shareBox.removeAllViews()
         if (ready.isNotEmpty() && !busy) {
@@ -223,12 +230,14 @@ class MainActivity : ComponentActivity() {
             if (wa) shareBox.add(btn("Publier sur WhatsApp", true) { share("com.whatsapp") }, 8)
             if (wb) shareBox.add(btn("Publier sur WhatsApp Business", wa.not()) { share("com.whatsapp.w4b") }, 8)
             if (!wa && !wb) shareBox.add(btn("Partager…", true) { share(null) }, 8)
+            if (testMode) shareBox.add(tv("Publie les 5 versions en statut, puis regarde-les depuis un autre téléphone : retiens la lettre (A à E) de la plus nette.", 13f, pale), 10)
+            if (wa || wb) shareBox.add(btn("Méthode discussion HD", false) { methodeHd(if (wa) "com.whatsapp" else "com.whatsapp.w4b") }, 8)
         } else shareBox.visibility = View.GONE
     }
 
     private fun start() {
         if (items.isEmpty()) return
-        busy = true; ready = emptyList()
+        busy = true; testMode = false; ready = emptyList()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         refresh()
         prep.run(items, Settings(quality, segment),
@@ -244,6 +253,37 @@ class MainActivity : ComponentActivity() {
                 }
                 refresh()
             })
+    }
+
+    private fun startTest() {
+        val v = items.firstOrNull { it.video } ?: return
+        busy = true; testMode = true; ready = emptyList()
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        refresh()
+        prep.runTest(v,
+            onProgress = { p, t -> bar.progress = (p * 1000).toInt(); status.text = t },
+            onDone = { files, err ->
+                busy = false
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                if (err != null) { status.text = err; bar.progress = 0 }
+                else {
+                    ready = files
+                    status.text = "Test prêt ✓ " + files.joinToString("  ") { f -> f.name.removePrefix("test_").removeSuffix(".mp4") + " " + "%.1f".format(f.length() / 1_000_000.0) + " Mo" }
+                }
+                refresh()
+            })
+    }
+
+    /** Astuce : envoyer d'abord dans sa propre discussion en HD, puis transférer en statut. */
+    private fun methodeHd(pkg: String) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Méthode discussion HD")
+            .setMessage("1. Dans WhatsApp, choisis ta propre discussion (ton nom, « Moi » ou « Vous »).\n\n" +
+                "2. Avant d'envoyer, touche « HD » en haut et choisis « Qualité HD ».\n\n" +
+                "3. Envoie, puis appuie longuement sur la vidéo envoyée → Transférer → « Mon statut ».")
+            .setPositiveButton("Ouvrir WhatsApp") { _, _ -> share(pkg) }
+            .setNegativeButton("Annuler", null)
+            .show()
     }
 
     private fun cancel() {
