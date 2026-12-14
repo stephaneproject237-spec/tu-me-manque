@@ -199,7 +199,7 @@ class MainActivity : ComponentActivity() {
         c1.add(list, 6)
         root.add(c1, 18)
 
-        root.add(tv("Compression Pure HD : 1200 × 2000 · x264 · 3,8 Mb/s max · statuts de 30 s.", 13f, pale), 12)
+        root.add(tv("Compression Pure HD : 1152 × 1920 · x264 · 3,8 Mb/s max · statuts de 30 s.", 13f, pale), 12)
 
         val c3 = card()
         summary = tv("", 14f, pale)

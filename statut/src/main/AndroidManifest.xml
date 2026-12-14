@@ -35,6 +35,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Lire les vidéos HEVC / HDR du téléphone telles quelles : sans ça, Android peut les convertir
+             (avec perte) avant de les donner à l'appli. -->
+        <property
+            android:name="android.media.PROPERTY_MEDIA_CAPABILITIES"
+            android:resource="@xml/media_capabilities" />
+
         <receiver android:name=".InstallResultReceiver" android:exported="false" />
         <receiver android:name=".PackageReplacedReceiver" android:exported="false">
             <intent-filter>
