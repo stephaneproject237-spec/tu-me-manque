@@ -139,6 +139,15 @@ class Prep(private val ctx: Context) {
         bmp.recycle()
     }
 
+    /** Redimensionne pour que le petit côté fasse [shortSide] pixels, en gardant les proportions. */
+    private fun presentation(m: Media, shortSide: Int): Presentation {
+        if (m.width <= 0 || m.height <= 0) return Presentation.createForHeight(shortSide)
+        val k = shortSide.toDouble() / min(m.width, m.height)
+        val w = (m.width * k).roundToInt().let { it - it % 2 }
+        val h = (m.height * k).roundToInt().let { it - it % 2 }
+        return Presentation.createForWidthAndHeight(w, h, Presentation.LAYOUT_SCALE_TO_FIT)
+    }
+
     private fun nextVideo(
         jobs: List<Job>, i: Int, doneBefore: Int, total: Int, s: Settings, order: List<File>,
         onProgress: (Float, String) -> Unit, onDone: (List<File>, String?) -> Unit,
@@ -162,7 +171,7 @@ class Prep(private val ctx: Context) {
         val item = MediaItem.Builder().setUri(m.uri).setClippingConfiguration(clip).build()
         val effects = Effects(
             listOf<AudioProcessor>(),
-            listOf<Effect>(Presentation.createForShortSide(shortSide), FrameDropEffect.createDefaultFrameDropEffect(30f)),
+            listOf<Effect>(presentation(m, shortSide), FrameDropEffect.createDefaultFrameDropEffect(30f)),
         )
         val edited = EditedMediaItem.Builder(item).setEffects(effects).build()
         val composition = Composition.Builder(listOf(EditedMediaItemSequence(listOf(edited))))
