@@ -242,10 +242,15 @@ class MainActivity : ComponentActivity() {
             shareBox.visibility = View.VISIBLE
             val wa = installed("com.whatsapp")
             val wb = installed("com.whatsapp.w4b")
-            if (wa) shareBox.add(btn("Publier sur WhatsApp", true) { share("com.whatsapp") }, 8)
-            if (wb) shareBox.add(btn("Publier sur WhatsApp Business", wa.not()) { share("com.whatsapp.w4b") }, 8)
+            // Méthode Pure : la vidéo part d'abord dans une discussion, puis on la transfère en statut
+            // (WhatsApp ne la recompresse pas au transfert, contrairement à une publication directe).
+            if (wa) shareBox.add(btn("Envoyer dans WhatsApp (méthode Pure)", true) { methodePure("com.whatsapp") }, 8)
+            if (wb) shareBox.add(btn("Envoyer dans WA Business (méthode Pure)", wa.not()) { methodePure("com.whatsapp.w4b") }, 8)
             if (!wa && !wb) shareBox.add(btn("Partager…", true) { share(null) }, 8)
-            if (wa || wb) shareBox.add(btn("Méthode discussion HD", false) { methodeHd(if (wa) "com.whatsapp" else "com.whatsapp.w4b") }, 8)
+            shareBox.add(btn(if (myNumber().isEmpty()) "Ajouter mon numéro (envoi direct dans ma discussion)" else "Mon numéro : +${myNumber()}", false) { askNumber() }, 8)
+            if (wa || wb) shareBox.add(tv("Publication directe en statut (moins nette) :", 12.5f, pale), 14)
+            if (wa) shareBox.add(btn("Statut direct WhatsApp", false) { share("com.whatsapp") }, 6)
+            if (wb) shareBox.add(btn("Statut direct WA Business", false) { share("com.whatsapp.w4b") }, 6)
         } else shareBox.visibility = View.GONE
     }
 
@@ -285,7 +290,43 @@ class MainActivity : ComponentActivity() {
         prep.cancel()
     }
 
-    private fun share(pkg: String?) {
+    private fun myNumber() = getSharedPreferences("reglages", MODE_PRIVATE).getString("numero", "") ?: ""
+
+    private fun askNumber() {
+        val input = android.widget.EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_PHONE
+            hint = "237 6XX XX XX XX"
+            setText(myNumber())
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Ton numéro WhatsApp")
+            .setMessage("Avec l'indicatif du pays, sans le +. Les vidéos partiront directement dans ta propre discussion (« Moi »).")
+            .setView(input)
+            .setPositiveButton("Enregistrer") { _, _ ->
+                val n = input.text.toString().filter { it.isDigit() }.removePrefix("00")
+                getSharedPreferences("reglages", MODE_PRIVATE).edit().putString("numero", n).apply()
+                refresh()
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
+    /** Méthode de Pure Statut HD : envoi en discussion, puis transfert en statut. */
+    private fun methodePure(pkg: String) {
+        val direct = myNumber().isNotEmpty()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Méthode Pure")
+            .setMessage((if (direct) "1. WhatsApp s'ouvre sur ta propre discussion. Envoie les vidéos.\n\n"
+                else "1. Choisis ta propre discussion (ton nom, « Moi ») ou un contact, puis envoie.\n\n") +
+                "2. Si WhatsApp propose « HD », choisis-le.\n\n" +
+                "3. Dans la discussion, appuie longuement sur la vidéo → Transférer → « Mon statut ».\n\n" +
+                "Le statut garde alors toute la netteté.")
+            .setPositiveButton("Envoyer") { _, _ -> share(pkg, toSelf = direct) }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
+    private fun share(pkg: String?, toSelf: Boolean = false) {
         val uris = ArrayList(ready.map { FileProvider.getUriForFile(this, "$packageName.fichiers", it) })
         if (uris.isEmpty()) return
         val allVideo = ready.all { it.name.endsWith(".mp4") }
@@ -298,10 +339,11 @@ class MainActivity : ComponentActivity() {
             clipData = clip
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             if (pkg != null) setPackage(pkg)
+            if (toSelf && pkg != null) putExtra("jid", myNumber() + "@s.whatsapp.net")
         }
         try {
             startActivity(if (pkg == null) Intent.createChooser(i, "Publier en statut") else i)
-            Toast.makeText(this, "Choisis « Mon statut » dans WhatsApp", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, if (toSelf) "Envoie, puis transfère la vidéo en statut" else "Choisis la discussion ou « Mon statut »", Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
             Toast.makeText(this, "Impossible d'ouvrir WhatsApp", Toast.LENGTH_LONG).show()
         }
