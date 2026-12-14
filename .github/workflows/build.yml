@@ -7,6 +7,7 @@ on:
       - 'transfert/**'
       - '.github/workflows/transfert.yml'
       - 'statut/**'
+      - 'tools/statut-android.json'
       - '.github/workflows/statut.yml'
       - 'voice/**'
       - 'tools/voice-android.json'

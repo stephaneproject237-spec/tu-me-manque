@@ -59,6 +59,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         buildUi()
         handleShare(intent)
+        // Comme Free tune : vérification discrète au lancement, fenêtre seulement s'il y a une nouvelle version.
+        Updater.check { r, _ -> if (r != null && r.code > Updater.currentCode(this) && !isFinishing) offerUpdate(r) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -178,7 +180,15 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(22), dp(18), dp(28))
         }
-        root.add(tv("Statut HD", 28f, bold = true))
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(tv("Statut HD", 28f, bold = true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        top.addView(Button(this).apply {
+            text = "⚙  Paramètres"; isAllCaps = false; textSize = 14f; stateListAnimator = null
+            setTextColor(texte); background = round(Color.TRANSPARENT, 12, ligne)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setOnClickListener { settings() }
+        })
+        root.add(top)
         root.add(tv("Tes statuts WhatsApp en haute qualité : la vidéo est préparée au format que WhatsApp garde net, puis publiée directement.", 14f, pale), 4)
 
         val c1 = card()
@@ -288,6 +298,59 @@ class MainActivity : ComponentActivity() {
 
     private fun cancel() {
         prep.cancel()
+    }
+
+    // ---------------- paramètres et mises à jour ----------------
+
+    private fun settings() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), dp(4)) }
+        box.add(tv("Version ${Updater.currentName(this)}", 15f, Color.BLACK))
+        val info = tv("", 14f, Color.DKGRAY)
+        box.add(info, 10)
+        val dlg = android.app.AlertDialog.Builder(this)
+            .setTitle("Paramètres")
+            .setView(box)
+            .setPositiveButton("Rechercher une mise à jour", null)
+            .setNegativeButton("Fermer", null)
+            .create()
+        dlg.setOnShowListener {
+            dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                info.text = "Recherche…"
+                Updater.check { r, err ->
+                    when {
+                        r != null && r.code > Updater.currentCode(this) -> { dlg.dismiss(); offerUpdate(r) }
+                        r != null -> info.text = "Ton appli est à jour ✓"
+                        else -> info.text = err ?: "Aucune version publiée pour l'instant."
+                    }
+                }
+            }
+        }
+        dlg.show()
+    }
+
+    private fun offerUpdate(r: Release) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Mise à jour disponible")
+            .setMessage("Statut HD ${r.name}")
+            .setPositiveButton("Installer la mise à jour") { _, _ -> installUpdate(r) }
+            .setNegativeButton("Plus tard", null)
+            .show()
+    }
+
+    private fun installUpdate(r: Release) {
+        if (!packageManager.canRequestPackageInstalls()) {
+            Toast.makeText(this, "Autorise Statut HD à installer des applis, puis relance la mise à jour.", Toast.LENGTH_LONG).show()
+            runCatching {
+                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            }
+            return
+        }
+        val bar2 = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000; setPadding(dp(22), dp(16), dp(22), dp(8)) }
+        val dlg = android.app.AlertDialog.Builder(this).setTitle("Téléchargement de la mise à jour…").setView(bar2).setCancelable(false).show()
+        Updater.download(this, r, progress = { bar2.progress = (it * 1000).toInt() }) { err ->
+            dlg.dismiss()
+            if (err != null) Toast.makeText(this, err, Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun myNumber() = getSharedPreferences("reglages", MODE_PRIVATE).getString("numero", "") ?: ""
