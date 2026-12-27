@@ -2,7 +2,7 @@ name: Compiler Mon Journal
 
 on:
   push:
-    branches: [main]
+    branches: [main, journal]
     paths:
       - 'journal/**'
       - '.github/workflows/journal.yml'
