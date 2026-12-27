@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="j_fond">#15111C</color>
+    <style name="Theme.Journal" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/j_fond</item>
+        <item name="android:statusBarColor">@color/j_fond</item>
+        <item name="android:navigationBarColor">@color/j_fond</item>
+    </style>
+</resources>

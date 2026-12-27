@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Mon Journal</title>
+<style>
+  :root { --bg:#15111C; --card:#1F1929; --line:#2E2540; --txt:#F2EDFA; --dim:#9C92B0; --acc:#8B5CF6; --acc2:#B794FF; --bub:#2A2238; --err:#FF7A8A; --ok:#5EE6A8; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--txt); font:16px/1.45 Roboto, "Segoe UI", sans-serif; overflow:hidden; }
+  button { font:inherit; color:inherit; border:0; background:none; }
+  .screen { position:fixed; inset:0; display:flex; flex-direction:column; }
+  .hidden { display:none !important; }
+
+  /* ---- écrans d'entrée ---- */
+  .gate { align-items:center; justify-content:center; padding:28px; text-align:center; gap:14px;
+          background: radial-gradient(120% 70% at 50% 0%, #2C1C4E 0%, var(--bg) 60%); }
+  .logo { width:84px; height:84px; border-radius:26px; background:linear-gradient(135deg,var(--acc),#3B1F6E); display:grid; place-items:center; font-size:40px; box-shadow:0 12px 40px #8B5CF655; }
+  .gate h1 { margin:6px 0 0; font-size:28px; letter-spacing:-.3px; }
+  .gate p { margin:0; color:var(--dim); font-size:14.5px; max-width:340px; }
+  .field { width:100%; max-width:340px; padding:15px 16px; border-radius:14px; border:1px solid var(--line); background:#1A1524; color:var(--txt); font-size:17px; outline:none; }
+  .field:focus { border-color:var(--acc); }
+  .btn { width:100%; max-width:340px; padding:15px; border-radius:14px; background:var(--acc); color:#fff; font-weight:600; font-size:16.5px; }
+  .btn:disabled { opacity:.5; }
+  .btn.ghost { background:transparent; border:1px solid var(--line); }
+  .link { color:var(--acc2); font-size:14.5px; padding:8px; }
+  .msg { min-height:20px; font-size:14px; color:var(--err); }
+  .msg.ok { color:var(--ok); }
+  .shake { animation:shake .35s; }
+  @keyframes shake { 20%,60% { transform:translateX(-8px); } 40%,80% { transform:translateX(8px); } }
+
+  /* ---- journal ---- */
+  header { display:flex; align-items:center; gap:10px; padding:12px 14px; padding-top:max(12px, env(safe-area-inset-top)); border-bottom:1px solid var(--line); background:#18131F; }
+  header .t { flex:1; }
+  header h2 { margin:0; font-size:19px; }
+  header .s { font-size:12px; color:var(--dim); }
+  .icon { width:42px; height:42px; border-radius:50%; display:grid; place-items:center; font-size:20px; color:var(--txt); }
+  .icon:active { background:#ffffff14; }
+  #feed { flex:1; overflow-y:auto; padding:10px 12px 16px; display:flex; flex-direction:column; gap:6px; }
+  .day { align-self:center; margin:14px 0 6px; padding:5px 14px; border-radius:99px; background:#2A2238; color:var(--acc2); font-size:13px; font-weight:600; }
+  .item { align-self:flex-end; max-width:84%; background:var(--bub); border-radius:18px 18px 6px 18px; padding:9px 12px 6px; position:relative; animation:pop .2s ease-out; }
+  @keyframes pop { from { transform:scale(.96); opacity:0; } to { transform:none; opacity:1; } }
+  .item .txt { white-space:pre-wrap; word-wrap:break-word; font-size:16px; }
+  .item .time { font-size:11px; color:var(--dim); text-align:right; margin-top:3px; }
+  .item.media { padding:4px; }
+  .item.media .time { padding:0 8px 4px; }
+  .item img, .item video { display:block; max-width:100%; max-height:420px; border-radius:14px; }
+  .item.sticker { background:transparent; padding:0; }
+  .stk { font-size:84px; line-height:1.05; text-align:right; }
+  .stk.word { font-size:22px; font-weight:800; padding:14px 18px; border-radius:22px; background:linear-gradient(135deg,var(--acc),#E36BAE); color:#fff; transform:rotate(-3deg); display:inline-block; box-shadow:0 8px 24px #0006; }
+  .doc { display:flex; gap:12px; align-items:center; padding:8px 6px; min-width:220px; }
+  .doc .di { width:42px; height:42px; border-radius:11px; background:#3A2F4D; display:grid; place-items:center; font-size:21px; flex:none; }
+  .doc .dn { font-size:14.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:200px; }
+  .doc .ds { font-size:12px; color:var(--dim); }
+  .aud { display:flex; align-items:center; gap:10px; padding:6px 6px 2px; min-width:220px; }
+  .aud .play { width:40px; height:40px; border-radius:50%; background:var(--acc); display:grid; place-items:center; font-size:16px; flex:none; color:#fff; }
+  .aud .wave { flex:1; height:28px; display:flex; align-items:center; gap:2px; }
+  .aud .wave i { flex:1; background:#6C5A8C; border-radius:2px; }
+  .aud .wave i.on { background:var(--acc2); }
+  .aud .d { font-size:12px; color:var(--dim); min-width:34px; }
+  .empty { margin:auto; text-align:center; color:var(--dim); padding:30px; }
+  .empty b { display:block; font-size:44px; margin-bottom:8px; }
+
+  /* ---- saisie ---- */
+  .composer { border-top:1px solid var(--line); background:#18131F; padding:8px 8px; padding-bottom:max(8px, env(safe-area-inset-bottom)); }
+  .row { display:flex; align-items:flex-end; gap:6px; }
+  .input { flex:1; display:flex; align-items:flex-end; background:#241D30; border-radius:22px; padding:4px 6px 4px 14px; }
+  textarea { flex:1; resize:none; border:0; outline:none; background:transparent; color:var(--txt); font:inherit; font-size:16.5px; max-height:140px; padding:8px 0; }
+  .send { width:46px; height:46px; border-radius:50%; background:var(--acc); display:grid; place-items:center; font-size:20px; color:#fff; flex:none; }
+  .send.rec { background:#E5484D; animation:pulse 1s infinite; }
+  @keyframes pulse { 50% { box-shadow:0 0 0 8px #E5484D33; } }
+  .recbar { display:flex; align-items:center; gap:12px; padding:6px 10px; }
+  .recbar .dot { width:10px; height:10px; border-radius:50%; background:#E5484D; animation:pulse 1s infinite; }
+  .recbar .tm { flex:1; font-variant-numeric:tabular-nums; }
+  .panel { max-height:280px; overflow-y:auto; margin-top:8px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(46px,1fr)); gap:4px; }
+  .grid button { font-size:28px; height:48px; border-radius:10px; }
+  .grid button:active { background:#ffffff14; }
+  .sgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(84px,1fr)); gap:8px; }
+  .sgrid button { font-size:52px; height:84px; border-radius:16px; background:#221B2E; }
+  .sgrid button.word { font-size:13.5px; font-weight:800; color:#fff; background:linear-gradient(135deg,var(--acc),#E36BAE); padding:6px; }
+  .menu { display:flex; gap:10px; padding:10px 4px 4px; }
+  .menu button { flex:1; display:flex; flex-direction:column; align-items:center; gap:6px; font-size:13px; color:var(--dim); }
+  .menu button span { width:54px; height:54px; border-radius:18px; display:grid; place-items:center; font-size:24px; color:#fff; }
+
+  /* ---- feuilles ---- */
+  .sheet-bg { position:fixed; inset:0; background:#0009; display:flex; align-items:flex-end; z-index:20; }
+  .sheet { width:100%; background:var(--card); border-radius:22px 22px 0 0; padding:18px 18px calc(18px + env(safe-area-inset-bottom)); max-height:88%; overflow-y:auto; animation:up .2s ease-out; }
+  @keyframes up { from { transform:translateY(40px); opacity:0; } to { transform:none; opacity:1; } }
+  .sheet h3 { margin:0 0 12px; font-size:19px; }
+  .opt { display:flex; align-items:center; gap:12px; width:100%; padding:14px 4px; border-bottom:1px solid var(--line); text-align:left; font-size:15.5px; }
+  .opt .o1 { flex:1; }
+  .opt small { display:block; color:var(--dim); font-size:12.5px; }
+  .viewer { position:fixed; inset:0; background:#000; z-index:30; display:flex; align-items:center; justify-content:center; }
+  .viewer img { max-width:100%; max-height:100%; }
+  .toast { position:fixed; left:50%; bottom:110px; transform:translateX(-50%); background:#2E2540; padding:10px 16px; border-radius:12px; font-size:14px; z-index:40; max-width:88%; text-align:center; }
+  .bar { height:6px; width:100%; max-width:340px; background:#2A2238; border-radius:6px; overflow:hidden; }
+  .bar i { display:block; height:100%; width:0; background:var(--acc); transition:width .3s; }
+</style>
+</head>
+<body>
+
+<!-- Création du mot de passe -->
+<div class="screen gate hidden" id="setup">
+  <div class="logo">📔</div>
+  <h1>Mon Journal</h1>
+  <p>Choisis un mot de passe. Il sera demandé à chaque ouverture et protège tout ton journal.</p>
+  <input class="field" id="pw1" type="password" placeholder="Mot de passe (4 caractères min.)" autocomplete="new-password">
+  <input class="field" id="pw2" type="password" placeholder="Confirme le mot de passe" autocomplete="new-password">
+  <div class="msg" id="setupMsg"></div>
+  <button class="btn" id="setupBtn">Créer mon journal</button>
+  <button class="link" id="toRestore">J'ai déjà un journal : le restaurer avec Gmail</button>
+</div>
+
+<!-- Verrou -->
+<div class="screen gate hidden" id="lock">
+  <div class="logo">🔒</div>
+  <h1>Mon Journal</h1>
+  <p>Entre ton mot de passe</p>
+  <input class="field" id="pw" type="password" placeholder="Mot de passe" autocomplete="current-password">
+  <div class="msg" id="lockMsg"></div>
+  <button class="btn" id="unlockBtn">Ouvrir</button>
+  <button class="link" id="forgot">Mot de passe oublié ?</button>
+</div>
+
+<!-- Restauration / réinitialisation -->
+<div class="screen gate hidden" id="restore">
+  <div class="logo">☁️</div>
+  <h1 id="rTitle">Restaurer mon journal</h1>
+  <p id="rText">Connecte le compte Gmail utilisé pour sauvegarder ton journal.</p>
+  <button class="btn" id="rGoogle">Se connecter avec Gmail</button>
+  <div id="rStep2" class="hidden" style="width:100%;display:flex;flex-direction:column;align-items:center;gap:12px">
+    <div style="font-size:14px;color:var(--acc2)" id="rEmail"></div>
+    <input class="field" id="rPw" type="password" placeholder="Mot de passe du journal">
+    <input class="field hidden" id="rPw2" type="password" placeholder="Confirme le nouveau mot de passe">
+    <button class="btn" id="rGo">Restaurer</button>
+    <button class="link" id="rForgot">J'ai oublié mon mot de passe</button>
+  </div>
+  <div class="bar hidden" id="rBar"><i></i></div>
+  <div class="msg" id="rMsg"></div>
+  <button class="link" id="rBack">Retour</button>
+</div>
+
+<!-- Journal -->
+<div class="screen hidden" id="journal">
+  <header>
+    <div class="t"><h2>Mon Journal</h2><div class="s" id="syncState">Journal privé</div></div>
+    <button class="icon" id="lockNow" title="Verrouiller">🔒</button>
+    <button class="icon" id="openSettings" title="Paramètres">⚙️</button>
+  </header>
+  <div id="feed"></div>
+  <div class="composer">
+    <div class="row" id="writeRow">
+      <button class="icon" id="plus">＋</button>
+      <div class="input">
+        <textarea id="text" rows="1" placeholder="Écris tes pensées…"></textarea>
+        <button class="icon" id="emojiBtn" style="width:38px;height:38px">😊</button>
+        <button class="icon" id="stickerBtn" style="width:38px;height:38px">🌟</button>
+      </div>
+      <button class="send" id="send">🎤</button>
+    </div>
+    <div class="recbar hidden" id="recRow">
+      <button class="icon" id="recCancel">🗑️</button>
+      <span class="dot"></span><span class="tm" id="recTime">0:00</span>
+      <button class="send" id="recSend">➤</button>
+    </div>
+    <div class="panel hidden" id="attachPanel">
+      <div class="menu">
+        <button data-pick="camera"><span style="background:#E5484D">📷</span>Appareil photo</button>
+        <button data-pick="photo"><span style="background:#3B82F6">🖼️</span>Photos et vidéos</button>
+        <button data-pick="doc"><span style="background:#8B5CF6">📄</span>Documents</button>
+      </div>
+    </div>
+    <div class="panel hidden" id="emojiPanel"><div class="grid" id="emojiGrid"></div></div>
+    <div class="panel hidden" id="stickerPanel"><div class="sgrid" id="stickerGrid"></div></div>
+  </div>
+</div>
+
+<div id="sheets"></div>
+
+<script>
+(() => {
+  "use strict";
+  const J = window.J;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const fmtSize = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + " Mo" : Math.max(1, Math.round(n / 1e3)) + " Ko";
+  const fmtDur = (ms) => { const s = Math.round(ms / 1000); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+  const st = () => JSON.parse(J.state());
+  let entries = [];
+
+  function show(id) { ["setup", "lock", "restore", "journal"].forEach((s) => $(s).classList.toggle("hidden", s !== id)); }
+  function toast(t, ms) { const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), ms || 2600); }
+  function shake(el) { el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake"); }
+
+  // ---------- démarrage ----------
+  function boot() {
+    const s = st();
+    if (!s.hasPassword) show("setup");
+    else if (!s.unlocked) { show("lock"); $("pw").value = ""; $("lockMsg").textContent = ""; }
+    else openJournal();
+  }
+
+  // ---------- création ----------
+  $("setupBtn").onclick = () => {
+    const a = $("pw1").value, b = $("pw2").value;
+    if (a.length < 4) { $("setupMsg").textContent = "Au moins 4 caractères."; return; }
+    if (a !== b) { $("setupMsg").textContent = "Les deux mots de passe sont différents."; shake($("pw2")); return; }
+    $("setupBtn").disabled = true; $("setupBtn").textContent = "Création…";
+    setTimeout(() => {
+      const ok = J.create(a);
+      $("setupBtn").disabled = false; $("setupBtn").textContent = "Créer mon journal";
+      if (ok) { openJournal(); setTimeout(() => askBackup(), 600); } else $("setupMsg").textContent = "Erreur, réessaie.";
+    }, 30);
+  };
+
+  // ---------- verrou ----------
+  function tryUnlock() {
+    const p = $("pw").value; if (!p) return;
+    $("unlockBtn").disabled = true; $("unlockBtn").textContent = "Ouverture…";
+    setTimeout(() => {
+      const ok = J.unlock(p);
+      $("unlockBtn").disabled = false; $("unlockBtn").textContent = "Ouvrir";
+      if (ok) openJournal(); else { $("lockMsg").textContent = "Mot de passe incorrect"; shake($("pw")); $("pw").select(); }
+    }, 30);
+  }
+  $("unlockBtn").onclick = tryUnlock;
+  $("pw").onkeydown = (e) => { if (e.key === "Enter") tryUnlock(); };
+  window.onLocked = () => { closeSheets(); if (st().hasPassword) { show("lock"); $("pw").value = ""; $("lockMsg").textContent = ""; } };
+  $("lockNow").onclick = () => { J.lock(); window.onLocked(); };
+
+  // ---------- restauration / oubli ----------
+  let rMode = "restore";
+  function openRestore(mode) {
+    rMode = mode;
+    show("restore");
+    $("rTitle").textContent = mode === "reset" ? "Nouveau mot de passe" : "Restaurer mon journal";
+    $("rText").textContent = mode === "reset" ? "Connecte le compte Gmail de ton journal pour choisir un nouveau mot de passe." : "Connecte le compte Gmail utilisé pour sauvegarder ton journal.";
+    $("rGoogle").classList.remove("hidden"); $("rStep2").classList.add("hidden"); $("rBar").classList.add("hidden");
+    $("rMsg").textContent = ""; $("rMsg").className = "msg";
+    setResetFields(mode === "reset");
+  }
+  function setResetFields(reset) {
+    $("rPw").value = ""; $("rPw2").value = "";
+    $("rPw").placeholder = reset ? "Nouveau mot de passe" : "Mot de passe du journal";
+    $("rPw2").classList.toggle("hidden", !reset);
+    $("rGo").textContent = reset ? "Valider le nouveau mot de passe" : "Restaurer";
+    $("rForgot").classList.toggle("hidden", reset);
+  }
+  $("toRestore").onclick = () => openRestore("restore");
+  $("forgot").onclick = () => openRestore("reset");
+  $("rBack").onclick = () => boot();
+  $("rForgot").onclick = () => { rMode = "reset"; setResetFields(true); $("rMsg").textContent = ""; };
+  $("rGoogle").onclick = () => { $("rMsg").className = "msg"; $("rMsg").textContent = "Connexion…"; J.findBackup(); };
+  window.onFound = (r) => {
+    if (r.error) { $("rMsg").textContent = r.error; return; }
+    if (!r.exists) { $("rMsg").textContent = "Aucune sauvegarde de journal sur " + r.email + "."; return; }
+    $("rMsg").textContent = "";
+    $("rGoogle").classList.add("hidden"); $("rStep2").classList.remove("hidden");
+    $("rEmail").textContent = "Sauvegarde trouvée sur " + r.email;
+  };
+  $("rGo").onclick = () => {
+    const a = $("rPw").value;
+    if (rMode === "reset") {
+      if (a.length < 4) { $("rMsg").textContent = "Au moins 4 caractères."; return; }
+      if (a !== $("rPw2").value) { $("rMsg").textContent = "Les deux mots de passe sont différents."; return; }
+      J.resetWithGoogle(a);
+    } else { if (!a) return; J.restore(a); }
+    $("rGo").disabled = true; $("rMsg").className = "msg ok"; $("rMsg").textContent = "Restauration…";
+    $("rBar").classList.remove("hidden"); $("rBar").firstElementChild.style.width = "5%";
+  };
+  window.onRestore = (r) => {
+    if (r.progress) { $("rBar").firstElementChild.style.width = Math.round(r.progress * 100 / r.total) + "%"; return; }
+    $("rGo").disabled = false;
+    if (r.error) { $("rMsg").className = "msg"; $("rMsg").textContent = r.error; $("rBar").classList.add("hidden"); return; }
+    if (r.ok) { toast("Journal restauré ✓"); openJournal(); }
+  };
+
+  // ---------- journal ----------
+  function openJournal() {
+    show("journal");
+    entries = JSON.parse(J.list());
+    render(true);
+    updateSync();
+  }
+
+  const dayKey = (ts) => { const d = new Date(ts); return d.getFullYear() + "-" + d.getMonth() + "-" + d.getDate(); };
+  function dayLabel(ts) {
+    const d = new Date(ts), now = new Date(), y = new Date(); y.setDate(now.getDate() - 1);
+    if (dayKey(ts) === dayKey(now)) return "Aujourd'hui";
+    if (dayKey(ts) === dayKey(y)) return "Hier";
+    const l = d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+    return l.charAt(0).toUpperCase() + l.slice(1);
+  }
+  const timeOf = (ts) => new Date(ts).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const media = (e) => "/media/" + encodeURIComponent(e.media);
+
+  function itemHtml(e) {
+    const t = '<div class="time">' + timeOf(e.ts) + "</div>";
+    switch (e.type) {
+      case "text": return '<div class="item" data-id="' + e.id + '"><div class="txt">' + esc(e.text) + "</div>" + t + "</div>";
+      case "sticker": {
+        const word = !/^\p{Extended_Pictographic}/u.test(e.text);
+        return '<div class="item sticker" data-id="' + e.id + '"><div class="stk' + (word ? " word" : "") + '">' + esc(e.text) + "</div>" + t + "</div>";
+      }
+      case "photo": return '<div class="item media" data-id="' + e.id + '"><img loading="lazy" src="' + media(e) + '" data-view="1">' + t + "</div>";
+      case "video": return '<div class="item media" data-id="' + e.id + '"><video controls preload="metadata" src="' + media(e) + '"></video>' + t + "</div>";
+      case "audio": {
+        let bars = ""; for (let i = 0; i < 28; i++) bars += '<i style="height:' + (25 + Math.abs(Math.sin(i * 1.7 + e.ts % 7)) * 75) + '%"></i>';
+        return '<div class="item" data-id="' + e.id + '"><div class="aud"><button class="play" data-audio="' + esc(e.media) + '">▶</button><div class="wave">' + bars + '</div><span class="d">' + fmtDur(e.dur || 0) + "</span></div>" + t + "</div>";
+      }
+      case "doc": return '<div class="item" data-id="' + e.id + '"><div class="doc" data-doc="' + e.id + '"><div class="di">📄</div><div><div class="dn">' + esc(e.name || "Document") + '</div><div class="ds">' + fmtSize(e.size || 0) + " · toucher pour ouvrir</div></div></div>" + t + "</div>";
+    }
+    return "";
+  }
+
+  function render(toBottom) {
+    const feed = $("feed");
+    if (!entries.length) { feed.innerHTML = '<div class="empty"><b>✍️</b>Ton journal est vide.<br>Écris ta première pensée, ajoute une photo ou un audio.</div>'; return; }
+    let html = "", last = "";
+    for (const e of entries) {
+      const k = dayKey(e.ts);
+      if (k !== last) { html += '<div class="day">' + dayLabel(e.ts) + "</div>"; last = k; }
+      html += itemHtml(e);
+    }
+    feed.innerHTML = html;
+    if (toBottom) requestAnimationFrame(() => { feed.scrollTop = feed.scrollHeight; });
+  }
+
+  function push(e) {
+    if (!e || !e.id) return;
+    entries.push(e);
+    const feed = $("feed");
+    if (entries.length === 1) { render(true); return; }
+    const prev = entries[entries.length - 2];
+    let html = "";
+    // Nouveau jour : la date apparaît avant le premier message du jour.
+    if (dayKey(prev.ts) !== dayKey(e.ts)) html += '<div class="day">' + dayLabel(e.ts) + "</div>";
+    feed.insertAdjacentHTML("beforeend", html + itemHtml(e));
+    requestAnimationFrame(() => { feed.scrollTop = feed.scrollHeight; });
+  }
+  window.onAdded = (e) => push(e);
+  window.onError = (r) => toast(r.msg, 4000);
+
+  // ---------- saisie ----------
+  const ta = $("text");
+  function autosize() { ta.style.height = "auto"; ta.style.height = Math.min(140, ta.scrollHeight) + "px"; $("send").textContent = ta.value.trim() ? "➤" : "🎤"; }
+  ta.oninput = autosize;
+  ta.onfocus = () => closePanels();
+  $("send").onclick = () => {
+    const t = ta.value.trim();
+    if (t) { const e = J.addText(t); ta.value = ""; autosize(); if (e) push(JSON.parse(e)); return; }
+    startRec();
+  };
+
+  // ---------- panneaux ----------
+  function closePanels(except) { ["attachPanel", "emojiPanel", "stickerPanel"].forEach((p) => { if (p !== except) $(p).classList.add("hidden"); }); }
+  function toggle(p) { const h = $(p).classList.contains("hidden"); closePanels(p); $(p).classList.toggle("hidden", !h); if (h) ta.blur(); }
+  $("plus").onclick = () => toggle("attachPanel");
+  $("emojiBtn").onclick = () => toggle("emojiPanel");
+  $("stickerBtn").onclick = () => toggle("stickerPanel");
+  document.querySelectorAll("[data-pick]").forEach((b) => b.onclick = () => { closePanels(); J.pick(b.dataset.pick); });
+
+  const EMOJI = "😀 😂 🥹 😊 😍 🥰 😘 😎 🤩 🥳 😇 🙂 😉 😌 😴 🤔 🤗 😮 😢 😭 😤 😡 🥺 😔 😩 🤯 😳 🙈 💪 🙏 👏 👍 👎 ✌️ 🤞 🫶 ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 💖 ✨ 🌟 ⭐ 🔥 🌈 ☀️ 🌙 ☁️ 🌧️ ⚡ 🌸 🌹 🌻 🍀 🎉 🎂 🎁 🎈 🎶 📚 ✈️ 🏖️ 🏠 💼 💰 ☕ 🍕 🍰 🍫 🍷 ⚽ 🏆 🙌 💯".split(" ");
+  $("emojiGrid").innerHTML = EMOJI.map((e) => "<button>" + e + "</button>").join("");
+  $("emojiGrid").onclick = (ev) => {
+    const b = ev.target.closest("button"); if (!b) return;
+    const s = ta.selectionStart ?? ta.value.length;
+    ta.value = ta.value.slice(0, s) + b.textContent + ta.value.slice(ta.selectionEnd ?? s);
+    ta.selectionStart = ta.selectionEnd = s + b.textContent.length; autosize();
+  };
+
+  const STICKERS = ["🥰", "😂", "😭", "🥳", "😴", "🤯", "😇", "🙏", "💪", "❤️‍🔥", "🌈", "🌙", "☀️", "🔥", "✨", "🎉", "💯", "🫶", "🌸", "☕",
+    "Merci ✨", "Bonne nuit 🌙", "Je t'aime ❤️", "Journée parfaite", "Courage 💪", "Fier de moi", "Fatigué… 😴", "Victoire 🏆", "Ça ira 🌈", "Rêve grand ✨"];
+  $("stickerGrid").innerHTML = STICKERS.map((s) => '<button class="' + (/^\p{Extended_Pictographic}/u.test(s) ? "" : "word") + '">' + esc(s) + "</button>").join("");
+  $("stickerGrid").onclick = (ev) => {
+    const b = ev.target.closest("button"); if (!b) return;
+    const e = J.addSticker(b.textContent); closePanels(); if (e) push(JSON.parse(e));
+  };
+
+  // ---------- audio : enregistrement ----------
+  let recT0 = 0, recTimer = 0;
+  function startRec() {
+    if (!J.recStart()) return; // la permission micro est demandée ; réessayer ensuite
+    closePanels();
+    $("writeRow").classList.add("hidden"); $("recRow").classList.remove("hidden");
+    recT0 = Date.now(); $("recTime").textContent = "0:00";
+    recTimer = setInterval(() => { $("recTime").textContent = fmtDur(Date.now() - recT0); }, 250);
+  }
+  function endRec(send) {
+    clearInterval(recTimer);
+    $("recRow").classList.add("hidden"); $("writeRow").classList.remove("hidden");
+    if (send) { const e = J.recStop(); if (e) push(JSON.parse(e)); else toast("Audio trop court"); } else J.recCancel();
+  }
+  $("recSend").onclick = () => endRec(true);
+  $("recCancel").onclick = () => endRec(false);
+  window.onMicPermission = (r) => { if (r.ok) startRec(); else toast("Autorise le micro pour enregistrer un audio."); };
+
+  // ---------- audio : lecture ----------
+  let player = null, playBtn = null;
+  $("feed").addEventListener("click", (ev) => {
+    const pb = ev.target.closest("[data-audio]");
+    if (pb) {
+      if (playBtn === pb && player && !player.paused) { player.pause(); pb.textContent = "▶"; return; }
+      if (player) { player.pause(); if (playBtn) playBtn.textContent = "▶"; }
+      player = new Audio("/media/" + encodeURIComponent(pb.dataset.audio)); playBtn = pb;
+      const bars = pb.parentElement.querySelectorAll(".wave i");
+      player.ontimeupdate = () => { const p = player.currentTime / (player.duration || 1); bars.forEach((b, i) => b.classList.toggle("on", i / bars.length < p)); };
+      player.onended = () => { pb.textContent = "▶"; bars.forEach((b) => b.classList.remove("on")); };
+      player.play(); pb.textContent = "❚❚"; return;
+    }
+    const doc = ev.target.closest("[data-doc]"); if (doc) { J.openDoc(doc.dataset.doc); return; }
+    const img = ev.target.closest("[data-view]");
+    if (img) { const v = document.createElement("div"); v.className = "viewer"; v.innerHTML = '<img src="' + img.src + '">'; v.onclick = () => v.remove(); document.body.appendChild(v); }
+  });
+
+  // ---------- supprimer (appui long) ----------
+  let pressT = 0;
+  $("feed").addEventListener("touchstart", (ev) => {
+    const it = ev.target.closest(".item"); if (!it) return;
+    pressT = setTimeout(() => confirmDelete(it.dataset.id), 550);
+  }, { passive: true });
+  ["touchend", "touchmove", "touchcancel"].forEach((n) => $("feed").addEventListener(n, () => clearTimeout(pressT), { passive: true }));
+  function confirmDelete(id) {
+    sheet('<h3>Supprimer ce message ?</h3><p style="color:var(--dim);margin:0 0 14px">Il disparaîtra de ton journal.</p>' +
+      '<button class="btn" id="delYes" style="background:#E5484D;max-width:none">Supprimer</button><div style="height:8px"></div><button class="btn ghost" id="delNo" style="max-width:none">Annuler</button>');
+    $("delYes").onclick = () => { J.remove(id); entries = entries.filter((e) => e.id !== id); render(false); closeSheets(); };
+    $("delNo").onclick = closeSheets;
+  }
+
+  // ---------- feuilles / paramètres ----------
+  function sheet(html) {
+    closeSheets();
+    const bg = document.createElement("div"); bg.className = "sheet-bg";
+    bg.innerHTML = '<div class="sheet">' + html + "</div>";
+    bg.onclick = (e) => { if (e.target === bg) closeSheets(); };
+    $("sheets").appendChild(bg);
+  }
+  function closeSheets() { $("sheets").innerHTML = ""; }
+  window.onBack = () => {
+    if ($("sheets").children.length) { closeSheets(); return true; }
+    if (document.querySelector(".viewer")) { document.querySelector(".viewer").remove(); return true; }
+    if (["attachPanel", "emojiPanel", "stickerPanel"].some((p) => !$(p).classList.contains("hidden"))) { closePanels(); return true; }
+    if (!$("restore").classList.contains("hidden")) { boot(); return true; }
+    return false;
+  };
+
+  function lastText(t) { if (!t) return "jamais"; const d = new Date(t); return d.toLocaleDateString("fr-FR") + " à " + timeOf(t); }
+  function updateSync(extra) {
+    const s = st();
+    $("syncState").textContent = extra || (s.email ? "☁️ Sauvegardé · " + lastText(s.last) : "Journal privé · non sauvegardé");
+  }
+  window.onBackupState = (r) => {
+    if (r.state === "running") updateSync("☁️ Sauvegarde…");
+    else if (r.state === "error") updateSync("⚠️ Sauvegarde : " + r.msg);
+    else updateSync();
+    if (document.getElementById("setSync")) openSettings();
+  };
+
+  function askBackup() {
+    sheet('<h3>Sauvegarder avec Gmail ?</h3><p style="color:var(--dim);margin:0 0 14px">Ton journal sera sauvegardé chiffré dans ton Google Drive (dossier privé, invisible). Tu pourras le restaurer sur un autre téléphone, ou choisir un nouveau mot de passe si tu l\'oublies.</p>' +
+      '<button class="btn" id="bYes" style="max-width:none">Connecter Gmail</button><div style="height:8px"></div><button class="btn ghost" id="bNo" style="max-width:none">Plus tard</button>');
+    $("bYes").onclick = () => { closeSheets(); updateSync("Connexion…"); J.connectGoogle(); };
+    $("bNo").onclick = closeSheets;
+  }
+  window.onGoogle = (r) => {
+    if (r.error) { toast(r.error, 4500); updateSync(); return; }
+    toast("Connecté : " + r.email); updateSync("☁️ Sauvegarde…");
+  };
+
+  function openSettings() {
+    const s = st();
+    sheet('<h3>Paramètres</h3>' +
+      (s.email
+        ? '<div class="opt" id="setSync"><span>☁️</span><div class="o1">Sauvegarde Gmail<small>' + esc(s.email) + " · dernière : " + lastText(s.last) + '</small></div></div>' +
+          '<button class="opt" id="sBackup"><span>🔄</span><div class="o1">Sauvegarder maintenant</div></button>' +
+          '<button class="opt" id="sDisc"><span>🚪</span><div class="o1">Déconnecter Gmail<small>La sauvegarde reste dans ton Drive</small></div></button>'
+        : '<button class="opt" id="sConnect"><span>☁️</span><div class="o1">Connecter Gmail<small>Sauvegarde chiffrée, restauration sur un autre téléphone</small></div></button>') +
+      '<button class="opt" id="sPw"><span>🔑</span><div class="o1">Changer le mot de passe</div></button>' +
+      '<button class="opt" id="sLock"><span>🔒</span><div class="o1">Verrouiller maintenant</div></button>' +
+      '<div class="opt" style="border:0"><span>📔</span><div class="o1">Mon Journal<small>Version ' + esc(s.version) + ' · chiffrement AES-256</small></div></div>');
+    if ($("sBackup")) $("sBackup").onclick = () => { closeSheets(); J.backupNow(); };
+    if ($("sDisc")) $("sDisc").onclick = () => { J.disconnectGoogle(); closeSheets(); updateSync(); };
+    if ($("sConnect")) $("sConnect").onclick = () => { closeSheets(); updateSync("Connexion…"); J.connectGoogle(); };
+    $("sLock").onclick = () => { J.lock(); window.onLocked(); };
+    $("sPw").onclick = changePw;
+  }
+  $("openSettings").onclick = openSettings;
+
+  function changePw() {
+    sheet('<h3>Changer le mot de passe</h3><div style="display:flex;flex-direction:column;gap:10px;align-items:center">' +
+      '<input class="field" id="cOld" type="password" placeholder="Mot de passe actuel" style="max-width:none">' +
+      '<input class="field" id="cNew" type="password" placeholder="Nouveau mot de passe" style="max-width:none">' +
+      '<input class="field" id="cNew2" type="password" placeholder="Confirme le nouveau" style="max-width:none">' +
+      '<div class="msg" id="cMsg"></div><button class="btn" id="cGo" style="max-width:none">Valider</button></div>');
+    $("cGo").onclick = () => {
+      const n = $("cNew").value;
+      if (n.length < 4) { $("cMsg").textContent = "Au moins 4 caractères."; return; }
+      if (n !== $("cNew2").value) { $("cMsg").textContent = "Les deux mots de passe sont différents."; return; }
+      $("cGo").disabled = true;
+      setTimeout(() => {
+        if (J.changePassword($("cOld").value, n)) { closeSheets(); toast("Mot de passe changé ✓"); }
+        else { $("cGo").disabled = false; $("cMsg").textContent = "Mot de passe actuel incorrect"; }
+      }, 30);
+    };
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>

@@ -8,6 +8,8 @@ on:
       - '.github/workflows/transfert.yml'
       - 'statut/**'
       - '.github/workflows/statut.yml'
+      - 'journal/**'
+      - '.github/workflows/journal.yml'
       - 'voice/**'
       - 'tools/voice-android.json'
       - '.github/workflows/voice.yml'
