@@ -316,6 +316,41 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun addSticker(s: String): String =
             if (!Vault.unlocked) "" else entry("sticker").put("text", s).also { Vault.add(it); scheduleBackup() }.toString()
 
+        @JavascriptInterface fun edit(id: String, t: String): String =
+            if (!Vault.unlocked || t.isBlank()) "" else (Vault.update(id, t)?.also { scheduleBackup() }?.toString() ?: "")
+
+        /** Mises à jour : cherche la dernière version publiée. Réponse dans window.onUpdate. */
+        @JavascriptInterface fun checkUpdate() {
+            main.post {
+                Updater.check { r, err ->
+                    val cur = Updater.currentCode(this@MainActivity)
+                    val o = JSONObject().put("current", Updater.currentName(this@MainActivity))
+                    if (r != null && r.code > cur) o.put("available", r.name).put("code", r.code)
+                    else if (r != null) o.put("upToDate", true)
+                    else o.put("error", err ?: "Aucune version publiée")
+                    js("onUpdate", o)
+                }
+            }
+        }
+
+        @JavascriptInterface fun installUpdate() {
+            main.post {
+                if (!packageManager.canRequestPackageInstalls()) {
+                    external = true
+                    js("onUpdate", JSONObject().put("needPermission", true))
+                    runCatching { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) }
+                    return@post
+                }
+                Updater.check { r, err ->
+                    if (r == null) { js("onUpdate", JSONObject().put("error", err ?: "Aucune version publiée")); return@check }
+                    external = true
+                    Updater.download(this@MainActivity, r, progress = { p -> js("onUpdate", JSONObject().put("progress", p)) }) { e ->
+                        js("onUpdate", if (e != null) JSONObject().put("error", e) else JSONObject().put("installing", true))
+                    }
+                }
+            }
+        }
+
         @JavascriptInterface fun remove(id: String) { if (Vault.unlocked) { Vault.remove(id); scheduleBackup() } }
 
         @JavascriptInterface fun pick(kind: String) {

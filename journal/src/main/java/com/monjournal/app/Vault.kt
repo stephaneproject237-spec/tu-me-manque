@@ -151,6 +151,20 @@ object Vault {
         save(b)
     }
 
+    /** Modifie le texte d'un message ; renvoie l'entrée modifiée ou null. */
+    @Synchronized fun update(id: String, text: String): JSONObject? {
+        val a = entries()
+        for (i in 0 until a.length()) {
+            val e = a.getJSONObject(i)
+            if (e.optString("id") == id) {
+                e.put("text", text).put("edited", System.currentTimeMillis())
+                save(a)
+                return e
+            }
+        }
+        return null
+    }
+
     fun newId(): String = System.currentTimeMillis().toString(36) + "-" + ByteArray(4).also { rnd.nextBytes(it) }.joinToString("") { "%02x".format(it) }
 
     /** Enregistre un fichier joint chiffré ; renvoie son nom dans le dossier media. */

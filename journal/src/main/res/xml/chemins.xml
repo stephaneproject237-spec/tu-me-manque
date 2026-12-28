@@ -2,4 +2,5 @@
 <paths>
     <cache-path name="ouverts" path="ouverts/" />
     <cache-path name="camera" path="camera/" />
+    <cache-path name="maj" path="maj/" />
 </paths>

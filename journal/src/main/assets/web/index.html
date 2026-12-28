@@ -298,7 +298,7 @@
   function itemHtml(e) {
     const t = '<div class="time">' + timeOf(e.ts) + "</div>";
     switch (e.type) {
-      case "text": return '<div class="item" data-id="' + e.id + '"><div class="txt">' + esc(e.text) + "</div>" + t + "</div>";
+      case "text": return '<div class="item" data-id="' + e.id + '"><div class="txt">' + esc(e.text) + '</div><div class="time">' + (e.edited ? "modifié · " : "") + timeOf(e.ts) + "</div></div>";
       case "sticker": {
         const word = !/^\p{Extended_Pictographic}/u.test(e.text);
         return '<div class="item sticker" data-id="' + e.id + '"><div class="stk' + (word ? " word" : "") + '">' + esc(e.text) + "</div>" + t + "</div>";
@@ -418,9 +418,37 @@
   let pressT = 0;
   $("feed").addEventListener("touchstart", (ev) => {
     const it = ev.target.closest(".item"); if (!it) return;
-    pressT = setTimeout(() => confirmDelete(it.dataset.id), 550);
+    pressT = setTimeout(() => actions(it.dataset.id), 550);
   }, { passive: true });
   ["touchend", "touchmove", "touchcancel"].forEach((n) => $("feed").addEventListener(n, () => clearTimeout(pressT), { passive: true }));
+  function actions(id) {
+    const e = entries.find((x) => x.id === id); if (!e) return;
+    if (navigator.vibrate) navigator.vibrate(15);
+    if (e.type !== "text") { confirmDelete(id); return; }
+    sheet('<h3>Ce message</h3>' +
+      '<button class="opt" id="aEdit"><span>✏️</span><div class="o1">Modifier</div></button>' +
+      '<button class="opt" id="aCopy"><span>📋</span><div class="o1">Copier le texte</div></button>' +
+      '<button class="opt" id="aDel" style="color:var(--err)"><span>🗑️</span><div class="o1">Supprimer</div></button>');
+    $("aEdit").onclick = () => editMsg(e);
+    $("aCopy").onclick = () => { navigator.clipboard && navigator.clipboard.writeText(e.text).then(() => toast("Texte copié")).catch(() => {}); closeSheets(); };
+    $("aDel").onclick = () => confirmDelete(id);
+  }
+
+  function editMsg(e) {
+    sheet('<h3>Modifier le message</h3>' +
+      '<textarea id="eText" style="width:100%;min-height:140px;max-height:50vh;background:#1A1524;border:1px solid var(--line);border-radius:14px;padding:12px;color:var(--txt);font:inherit;font-size:16px;resize:vertical"></textarea>' +
+      '<div style="height:10px"></div><button class="btn" id="eSave" style="max-width:none">Enregistrer</button>' +
+      '<div style="height:8px"></div><button class="btn ghost" id="eCancel" style="max-width:none">Annuler</button>');
+    const ta2 = $("eText"); ta2.value = e.text; setTimeout(() => { ta2.focus(); ta2.setSelectionRange(ta2.value.length, ta2.value.length); }, 50);
+    $("eCancel").onclick = closeSheets;
+    $("eSave").onclick = () => {
+      const t = ta2.value.trim(); if (!t) { toast("Le message ne peut pas être vide"); return; }
+      const r = J.edit(e.id, t);
+      if (r) { const n = JSON.parse(r); const i = entries.findIndex((x) => x.id === e.id); if (i >= 0) entries[i] = n; render(false); toast("Message modifié ✓"); }
+      closeSheets();
+    };
+  }
+
   function confirmDelete(id) {
     sheet('<h3>Supprimer ce message ?</h3><p style="color:var(--dim);margin:0 0 14px">Il disparaîtra de ton journal.</p>' +
       '<button class="btn" id="delYes" style="background:#E5484D;max-width:none">Supprimer</button><div style="height:8px"></div><button class="btn ghost" id="delNo" style="max-width:none">Annuler</button>');
@@ -478,14 +506,33 @@
         : '<button class="opt" id="sConnect"><span>☁️</span><div class="o1">Connecter Gmail<small>Sauvegarde chiffrée, restauration sur un autre téléphone</small></div></button>') +
       '<button class="opt" id="sPw"><span>🔑</span><div class="o1">Changer le mot de passe</div></button>' +
       '<button class="opt" id="sLock"><span>🔒</span><div class="o1">Verrouiller maintenant</div></button>' +
+      '<button class="opt" id="sUpd"><span>⬇️</span><div class="o1">Mise à jour<small id="updInfo">Rechercher une nouvelle version</small></div></button>' +
       '<div class="opt" style="border:0"><span>📔</span><div class="o1">Mon Journal<small>Version ' + esc(s.version) + ' · chiffrement AES-256</small></div></div>');
     if ($("sBackup")) $("sBackup").onclick = () => { closeSheets(); J.backupNow(); };
     if ($("sDisc")) $("sDisc").onclick = () => { J.disconnectGoogle(); closeSheets(); updateSync(); };
     if ($("sConnect")) $("sConnect").onclick = () => { closeSheets(); updateSync("Connexion…"); J.connectGoogle(); };
     $("sLock").onclick = () => { J.lock(); window.onLocked(); };
     $("sPw").onclick = changePw;
+    $("sUpd").onclick = () => { $("updInfo").textContent = "Recherche…"; J.checkUpdate(); };
   }
   $("openSettings").onclick = openSettings;
+
+  // ---------- mises à jour ----------
+  window.onUpdate = (r) => {
+    const info = document.getElementById("updInfo");
+    if (r.available) {
+      sheet('<h3>Mise à jour disponible</h3><p style="color:var(--dim);margin:0 0 14px">Mon Journal ' + esc(r.available) + ' (tu as la ' + esc(r.current) + '). Ton journal est conservé.</p>' +
+        '<div class="bar hidden" id="uBar" style="max-width:none;margin-bottom:12px"><i></i></div>' +
+        '<button class="btn" id="uGo" style="max-width:none">Installer la mise à jour</button>');
+      $("uGo").onclick = () => { $("uGo").disabled = true; $("uGo").textContent = "Téléchargement…"; $("uBar").classList.remove("hidden"); J.installUpdate(); };
+      return;
+    }
+    if (r.progress !== undefined) { const b = document.querySelector("#uBar i"); if (b) b.style.width = Math.round(r.progress * 100) + "%"; return; }
+    if (r.installing) { const g = document.getElementById("uGo"); if (g) g.textContent = "Installation…"; return; }
+    if (r.needPermission) { toast("Autorise Mon Journal à installer des applis, puis relance la mise à jour.", 5000); return; }
+    if (r.upToDate) { if (info) info.textContent = "Ton appli est à jour ✓ (version " + r.current + ")"; else toast("Ton appli est à jour ✓"); return; }
+    if (r.error) { const g = document.getElementById("uGo"); if (g) { g.disabled = false; g.textContent = "Réessayer"; } if (info) info.textContent = r.error; else toast(r.error, 4000); }
+  };
 
   function changePw() {
     sheet('<h3>Changer le mot de passe</h3><div style="display:flex;flex-direction:column;gap:10px;align-items:center">' +
