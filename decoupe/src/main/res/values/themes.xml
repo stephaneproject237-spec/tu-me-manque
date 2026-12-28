@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="d_fond">#0E1416</color>
+    <style name="Theme.Decoupe" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/d_fond</item>
+        <item name="android:statusBarColor">@color/d_fond</item>
+        <item name="android:navigationBarColor">@color/d_fond</item>
+        <item name="android:colorAccent">#2EC4B6</item>
+    </style>
+</resources>
