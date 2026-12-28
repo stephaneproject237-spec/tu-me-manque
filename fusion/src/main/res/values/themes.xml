@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="f_fond">#0E1218</color>
+    <style name="Theme.Fusion" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/f_fond</item>
+        <item name="android:statusBarColor">@color/f_fond</item>
+        <item name="android:navigationBarColor">@color/f_fond</item>
+        <item name="android:colorAccent">#FF8A3D</item>
+    </style>
+</resources>
