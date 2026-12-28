@@ -74,11 +74,22 @@ class MainActivity : ComponentActivity() {
     private val authLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
         external = false
         val cb = authCallback; authCallback = null
+        // Message précis : il dit si Google refuse la configuration (code 10) ou si la fenêtre a été fermée.
         try {
             val r = Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(res.data)
-            cb?.invoke(r.accessToken, if (r.accessToken == null) "Connexion annulée" else null)
+            cb?.invoke(r.accessToken, if (r.accessToken == null) "Google n'a pas donné d'accès (résultat ${res.resultCode})" else null)
+        } catch (e: com.google.android.gms.common.api.ApiException) {
+            val code = e.statusCode
+            val why = when (code) {
+                10 -> "configuration Google Cloud incomplète (identifiant Android ou empreinte SHA-1)"
+                16 -> "fenêtre fermée avant la fin"
+                12501 -> "connexion annulée"
+                7 -> "pas de connexion internet"
+                else -> com.google.android.gms.common.api.CommonStatusCodes.getStatusCodeString(code)
+            }
+            cb?.invoke(null, "Erreur Google $code : $why")
         } catch (e: Exception) {
-            cb?.invoke(null, "Connexion annulée")
+            cb?.invoke(null, "Connexion annulée (résultat ${res.resultCode}) : ${e.message}")
         }
     }
 
@@ -246,7 +257,10 @@ class MainActivity : ComponentActivity() {
                         authLauncher.launch(IntentSenderRequest.Builder(r.pendingIntent!!.intentSender).build())
                     } else cb(r.accessToken, null)
                 }
-                .addOnFailureListener { e -> cb(null, "Connexion Google impossible : ${e.message}") }
+                .addOnFailureListener { e ->
+                    val code = (e as? com.google.android.gms.common.api.ApiException)?.statusCode
+                    cb(null, "Connexion Google impossible" + (if (code != null) " (code $code)" else "") + " : ${e.message}")
+                }
         }
     }
 
